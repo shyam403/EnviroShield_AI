@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>EnviroShield AI — Login</title>
+
+    <script>
+      // Apply the app's saved theme before paint so sign-in matches the app.
+      (function () {
+        try {
+          var mode = localStorage.getItem("enviroshield_theme") || "system";
+          var dark =
+            mode === "dark" ||
+            (mode === "system" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
+
+    <script>
+      // Public client configuration. Supabase publishable keys are designed to be
+      // embedded in clients; server secrets and the device-ingestion secret never are.
+      const SUPABASE_URL = "https://jbsshqcvyyzbiuzmxxzf.supabase.co";
+      const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ja-JGQOyG2OK586-i8_dfA_kGEw5u-h";
+    </script>
+
+    <style>
+      :root {
+        --bg: #ffffff;
+        --card-bg: #ffffff;
+        --text-primary: #111827;
+        --text-secondary: #4b5563;
+        --text-tertiary: #9ca3af;
+        --border-color: #e5e7eb;
+        --primary: #000000;
+        --primary-hover: #1f2937;
+        --error-bg: #fef2f2;
+        --error-text: #b91c1c;
+        --error-border: #fca5a5;
+        --success-bg: #f0fdf4;
+        --success-text: #15803d;
+        --success-border: #86efac;
+        --input-bg: #f9fafb;
+        --focus-ring: rgba(0, 0, 0, 0.1);
+      }
+
+      html.dark {
+        --bg: #070c12;
+        --card-bg: #0d151d;
+        --text-primary: #e8eef3;
+        --text-secondary: #a9b6c2;
+        --text-tertiary: #728090;
+        --border-color: #26313c;
+        --primary: #45d7ac;
+        --primary-hover: #6ee7c0;
+        --error-bg: #2a1113;
+        --error-text: #fca5a5;
+        --error-border: #7f1d1d;
+        --success-bg: #0d241a;
+        --success-text: #86efac;
+        --success-border: #166534;
+        --input-bg: #0b1219;
+        --focus-ring: rgba(69, 215, 172, 0.25);
+      }
+
+      html.dark .btn-primary {
+        color: #04120d;
+      }
+
+      html.dark .btn-google {
+        background-color: #111a22;
+        color: var(--text-primary);
+      }
+
+      html.dark input:focus {
+        background-color: #0e1720;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background-color: var(--bg);
+        color: var(--text-primary);
+        display: flex;
+        flex-direction: column;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .mobile-padding {
+        /* Keep the form clear of the Android status and navigation bars. */
+        padding: calc(24px + env(safe-area-inset-top)) 24px
+          calc(24px + env(safe-area-inset-bottom)) 24px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .login-container {
+        max-width: 420px;
+        width: 100%;
+        margin: auto;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 40px;
+        font-weight: 700;
+        font-size: 1.1rem;
+        letter-spacing: -0.02em;
+        justify-content: center;
+      }
+
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+      }
+
+      .title {
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 0 0 8px;
+        letter-spacing: -0.03em;
+        text-align: center;
+      }
+
+      .subtitle {
+        color: var(--text-secondary);
+        font-size: 0.95rem;
+        margin: 0 0 32px;
+        line-height: 1.5;
+        text-align: center;
+      }
+
+      .alert {
+        display: none;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-size: 0.9rem;
+        margin-bottom: 24px;
+        border: 1px solid transparent;
+        animation: fadeIn 0.3s ease-out;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .alert.show {
+        display: block;
+      }
+
+      .alert.error {
+        background-color: var(--error-bg);
+        color: var(--error-text);
+        border-color: var(--error-border);
+      }
+
+      .alert.success {
+        background-color: var(--success-bg);
+        color: var(--success-text);
+        border-color: var(--success-border);
+      }
+
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      label {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .input-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      input[type="email"],
+      input[type="password"],
+      input[type="text"] {
+        width: 100%;
+        padding: 14px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+        background-color: var(--input-bg);
+        font-size: 1rem;
+        color: var(--text-primary);
+        transition: all 0.2s ease;
+      }
+
+      input::placeholder {
+        color: var(--text-tertiary);
+      }
+
+      input:focus {
+        outline: none;
+        border-color: var(--primary);
+        background-color: #fff;
+        box-shadow: 0 0 0 3px var(--focus-ring);
+      }
+
+      input.input-error {
+        border-color: var(--error-border);
+        background-color: var(--error-bg);
+      }
+
+      .toggle-password {
+        position: absolute;
+        right: 16px;
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .field-error-text {
+        font-size: 0.8rem;
+        color: var(--error-text);
+        display: none;
+        margin-top: 4px;
+      }
+      .field-error.show .field-error-text {
+        display: block;
+      }
+
+      .forgot-password {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-weight: 500;
+        text-align: right;
+        margin-top: -8px;
+      }
+
+      .forgot-password:hover {
+        color: var(--primary);
+      }
+
+      .btn-primary {
+        background-color: var(--primary);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        padding: 16px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          transform 0.1s,
+          background-color 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--primary-hover);
+      }
+
+      .btn-primary:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      .btn-primary:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+
+      .spinner {
+        width: 18px;
+        height: 18px;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        display: none;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .divider {
+        display: flex;
+        align-items: center;
+        text-align: center;
+        margin: 32px 0;
+        color: var(--text-tertiary);
+        font-size: 0.875rem;
+      }
+
+      .divider::before,
+      .divider::after {
+        content: "";
+        flex: 1;
+        border-bottom: 1px solid var(--border-color);
+      }
+
+      .divider:not(:empty)::before {
+        margin-right: 16px;
+      }
+      .divider:not(:empty)::after {
+        margin-left: 16px;
+      }
+
+      .btn-google {
+        background-color: white;
+        border: 1px solid var(--border-color);
+        color: var(--text-primary);
+        border-radius: 12px;
+        padding: 14px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        transition: background-color 0.2s;
+      }
+
+      .btn-google:hover {
+        background-color: var(--input-bg);
+      }
+
+      .footer-links {
+        margin-top: 40px;
+        text-align: center;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+      }
+
+      .footer-links a {
+        color: var(--primary);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .footer-links a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="mobile-padding">
+      <div class="login-container">
+        <div class="brand">
+          <img src="logo.jpg" alt="EnviroShield AI logo" />
+          EnviroShield AI
+        </div>
+
+        <h1 class="title">Welcome back</h1>
+        <p class="subtitle">Sign in with your EnviroShield account to see live synchronized data.</p>
+
+        <div id="form-alert" class="alert" role="alert" aria-live="polite"></div>
+
+        <form id="login-form" novalidate>
+          <div class="field-error" id="email-field">
+            <div class="field-group">
+              <label for="email">Email</label>
+              <div class="input-wrapper">
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  placeholder="you@example.com"
+                  required
+                  autocomplete="email"
+                />
+              </div>
+            </div>
+            <div class="field-error-text"></div>
+          </div>
+
+          <div class="field-error" id="password-field">
+            <div class="field-group">
+              <label for="password">Password</label>
+              <div class="input-wrapper">
+                <input
+                  type="password"
+                  id="password"
+                  name="password"
+                  placeholder="••••••••"
+                  required
+                  autocomplete="current-password"
+                />
+                <button
+                  type="button"
+                  class="toggle-password"
+                  id="toggle-pw"
+                  aria-label="Show password"
+                >
+                  Show
+                </button>
+              </div>
+            </div>
+            <div class="field-error-text"></div>
+          </div>
+
+          <a href="#" class="forgot-password" onclick="return false;">Forgot password?</a>
+
+          <button type="submit" class="btn-primary" id="submit-btn">
+            <span class="spinner" id="spinner"></span>
+            <span id="btn-label">Log In</span>
+          </button>
+        </form>
+
+        <div class="divider">or</div>
+
+        <button class="btn-google" id="signup-btn" type="button">
+          Create an account
+        </button>
+
+        <div class="footer-links">
+          Viewer accounts see the same live data as the owner, read-only.<br />
+          The first account is promoted to owner by the project administrator.
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const form = document.getElementById("login-form");
+      const emailEl = document.getElementById("email");
+      const passwordEl = document.getElementById("password");
+      const togglePassword = document.getElementById("toggle-pw");
+      const submitButton = document.getElementById("submit-btn");
+      const spinner = document.getElementById("spinner");
+      const buttonLabel = document.getElementById("btn-label");
+      const alertBox = document.getElementById("form-alert");
+
+      togglePassword.addEventListener("click", function () {
+        if (passwordEl.type === "password") {
+          passwordEl.type = "text";
+          togglePassword.textContent = "Hide";
+        } else {
+          passwordEl.type = "password";
+          togglePassword.textContent = "Show";
+        }
+      });
+
+      function showError(fieldId, inputEl, message) {
+        const field = document.getElementById(fieldId);
+        field.querySelector(".field-error-text").textContent = message;
+        field.classList.add("show");
+        inputEl.classList.add("input-error");
+      }
+
+      function clearError(fieldId, inputEl) {
+        const field = document.getElementById(fieldId);
+        field.classList.remove("show");
+        inputEl.classList.remove("input-error");
+      }
+
+      function showAlert(type, message) {
+        alertBox.className = `alert show ${type}`;
+        alertBox.textContent = message;
+      }
+
+      function hideAlert() {
+        alertBox.className = "alert";
+      }
+
+      // The Supabase JS client stores its session under this key. Writing the
+      // real token response here means the app starts signed in, with a genuine
+      // Supabase JWT that RLS evaluates on every request.
+      function authStorageKey() {
+        return "sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token";
+      }
+
+      function persistSession(session) {
+        const expiresIn = Number(session.expires_in || 3600);
+        const stored = {
+          access_token: session.access_token,
+          token_type: session.token_type || "bearer",
+          expires_in: expiresIn,
+          expires_at: session.expires_at || Math.floor(Date.now() / 1000) + expiresIn,
+          refresh_token: session.refresh_token,
+          user: session.user,
+        };
+        localStorage.setItem(authStorageKey(), JSON.stringify(stored));
+      }
+
+      async function authRequest(path, body) {
+        const response = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+          },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(function () {
+          return {};
+        });
+        if (!response.ok) {
+          throw new Error(
+            data.error_description || data.msg || data.message || data.error || "Authentication failed",
+          );
+        }
+        return data;
+      }
+
+      async function authenticate(mode) {
+        hideAlert();
+        clearError("email-field", emailEl);
+        clearError("password-field", passwordEl);
+
+        const email = emailEl.value.trim();
+        const password = passwordEl.value;
+        let hasError = false;
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!email) {
+          showError("email-field", emailEl, "Please enter your email.");
+          hasError = true;
+        } else if (!emailRegex.test(email)) {
+          showError("email-field", emailEl, "That email doesn't look right.");
+          hasError = true;
+        }
+
+        if (!password) {
+          showError("password-field", passwordEl, "Please enter your password.");
+          hasError = true;
+        } else if (password.length < 6) {
+          showError("password-field", passwordEl, "Password must be at least 6 characters.");
+          hasError = true;
+        }
+
+        if (hasError) return;
+
+        submitButton.disabled = true;
+        spinner.style.display = "block";
+        buttonLabel.textContent = mode === "signup" ? "Creating account..." : "Logging in...";
+
+        try {
+          const data =
+            mode === "signup"
+              ? await authRequest("signup", { email: email, password: password })
+              : await authRequest("token?grant_type=password", { email: email, password: password });
+
+          const session = data.access_token ? data : data.session;
+          if (!session || !session.access_token) {
+            throw new Error(
+              "Account created, but no session was returned. Confirm the email address first, then sign in.",
+            );
+          }
+
+          persistSession(session);
+          localStorage.removeItem("enviroshield_authenticated");
+
+          spinner.style.display = "none";
+          buttonLabel.textContent = "Success!";
+          setTimeout(function () {
+            window.location.href = "/";
+          }, 400);
+        } catch (error) {
+          submitButton.disabled = false;
+          spinner.style.display = "none";
+          buttonLabel.textContent = "Log In";
+          showAlert("error", error.message || "Sign-in failed. Please try again.");
+        }
+      }
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        void authenticate("signin");
+      });
+
+      document.getElementById("signup-btn").addEventListener("click", function () {
+        void authenticate("signup");
+      });
+
+      // Only skip the form when an unexpired Supabase session already exists.
+      window.addEventListener("load", function () {
+        try {
+          const raw = localStorage.getItem(authStorageKey());
+          if (!raw) return;
+          const stored = JSON.parse(raw);
+          if (stored && stored.access_token && stored.expires_at > Date.now() / 1000 + 30) {
+            window.location.replace("/");
+          }
+        } catch (error) {
+          /* ignore malformed local session */
+        }
+      });
+    </script>
+  </body>
+</html>

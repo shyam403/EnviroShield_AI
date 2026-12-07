@@ -1,0 +1,48 @@
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Archives / local snapshots (exceed GitHub file limits) ---
+*.rar
+*.7z
+*.zip
+*.tar
+*.tar.gz
+
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+
+# --- Node / Python ---
+node_modules/
+.venv/
+.venv
+__pycache__/
+*.pyc
+
+# --- Build output ---
+dist/
+build/
+.output/
+.nitro/
+.vinxi/
+.tanstack/
+.wrangler/
+.gradle/
+
+# --- Local runtime data / logs ---
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# --- Supabase CLI scratch ---
+.temp/

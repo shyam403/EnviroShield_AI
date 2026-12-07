@@ -1,0 +1,282 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-panel: var(--panel);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-risk-red: var(--risk-red);
+  --color-risk-yellow: var(--risk-yellow);
+  --color-risk-green: var(--risk-green);
+  --color-safe: var(--safe);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-gps: var(--gps);
+  --color-route: var(--route);
+  --color-map-bg: var(--map-bg);
+}
+
+/* ------------------------------------------------------------------
+   LIGHT THEME (default). Every screen, map control and dialog is
+   painted from these tokens, so switching themes is one class change.
+------------------------------------------------------------------ */
+:root {
+  --radius: 0.65rem;
+
+  --background: oklch(0.984 0.006 210);
+  --foreground: oklch(0.24 0.021 235);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.021 235);
+  --panel: oklch(0.967 0.007 215);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.021 235);
+
+  --primary: oklch(0.53 0.12 168);
+  --primary-foreground: oklch(0.99 0.005 160);
+  --secondary: oklch(0.941 0.009 215);
+  --secondary-foreground: oklch(0.3 0.021 235);
+  --muted: oklch(0.932 0.009 215);
+  --muted-foreground: oklch(0.45 0.021 235);
+  --accent: oklch(0.53 0.12 168);
+  --accent-foreground: oklch(0.99 0.005 160);
+  --destructive: oklch(0.55 0.2 28);
+  --destructive-foreground: oklch(0.99 0.005 160);
+  --border: oklch(0.882 0.011 220);
+  --input: oklch(0.955 0.007 215);
+  --ring: oklch(0.53 0.12 168);
+
+  /* Semantic hazard / status colours: readable on light surfaces. */
+  --safe: oklch(0.47 0.115 160);
+  --warn: oklch(0.53 0.125 72);
+  --danger: oklch(0.52 0.19 28);
+  --info: oklch(0.47 0.12 245);
+  --info-foreground: oklch(0.99 0.005 250);
+
+  --risk-red: oklch(0.57 0.2 27);
+  --risk-yellow: oklch(0.7 0.14 80);
+  --risk-green: oklch(0.53 0.135 155);
+  --gps: oklch(0.5 0.14 245);
+  --route: oklch(0.46 0.13 240);
+  --route-alt: oklch(0.64 0.03 230);
+
+  --map-bg: oklch(0.958 0.008 210);
+  --map-grid: oklch(0.915 0.009 215);
+  --map-label: oklch(0.36 0.021 235);
+  --building: oklch(0.9 0.01 220);
+  --water: oklch(0.76 0.075 225);
+  --road: oklch(0.8 0.009 220);
+  --marker: oklch(0.32 0.021 235);
+
+  color-scheme: light;
+}
+
+/* ------------------------------------------------------------------
+   DARK THEME. The app's original identity, moved behind `.dark`.
+------------------------------------------------------------------ */
+.dark {
+  --background: oklch(0.09 0.02 228);
+  --foreground: oklch(0.97 0.01 220);
+  --card: oklch(0.13 0.02 228);
+  --card-foreground: oklch(0.96 0.01 220);
+  --panel: oklch(0.17 0.018 228);
+  --popover: oklch(0.13 0.02 228);
+  --popover-foreground: oklch(0.96 0.01 220);
+
+  --primary: oklch(0.72 0.18 168);
+  --primary-foreground: oklch(0.08 0.01 220);
+  --secondary: oklch(0.2 0.018 228);
+  --secondary-foreground: oklch(0.96 0.01 220);
+  --muted: oklch(0.22 0.016 228);
+  --muted-foreground: oklch(0.75 0.02 220);
+  --accent: oklch(0.72 0.18 168);
+  --accent-foreground: oklch(0.08 0.01 220);
+  --destructive: oklch(0.63 0.24 24);
+  --destructive-foreground: oklch(0.98 0.01 220);
+  --border: oklch(0.28 0.025 228);
+  --input: oklch(0.16 0.02 228);
+  --ring: oklch(0.72 0.18 168);
+
+  --safe: oklch(0.79 0.15 165);
+  --warn: oklch(0.83 0.14 92);
+  --danger: oklch(0.7 0.19 27);
+  --info: oklch(0.8 0.12 220);
+  --info-foreground: oklch(0.08 0.01 220);
+
+  --risk-red: oklch(0.64 0.22 25);
+  --risk-yellow: oklch(0.82 0.14 92);
+  --risk-green: oklch(0.68 0.18 155);
+  --gps: oklch(0.75 0.14 205);
+  --route: oklch(0.8 0.12 200);
+  --route-alt: oklch(0.52 0.04 228);
+
+  --map-bg: oklch(0.11 0.012 228);
+  --map-grid: oklch(0.15 0.015 228);
+  --map-label: oklch(0.86 0.01 220);
+  --building: oklch(0.22 0.015 228);
+  --water: oklch(0.37 0.08 220);
+  --road: oklch(0.47 0.018 228);
+  --marker: oklch(0.92 0.02 220);
+
+  color-scheme: dark;
+}
+
+/* Only applied for the ~220 ms of a user-initiated theme change, so the app
+   does not pay a permanent transition cost on low-end devices. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 180ms ease,
+    fill 220ms ease,
+    stroke 220ms ease,
+    box-shadow 220ms ease !important;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-background);
+  }
+
+  body {
+    background-color: var(--color-background);
+    background-image:
+      radial-gradient(circle at top left, var(--body-glow), transparent 32%),
+      linear-gradient(180deg, var(--body-top) 0%, var(--body-bottom) 100%);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :root {
+    --body-glow: oklch(0.82 0.07 168 / 0.35);
+    --body-top: oklch(0.99 0.004 210);
+    --body-bottom: oklch(0.95 0.008 215);
+  }
+
+  .dark {
+    --body-glow: oklch(0.55 0.12 168 / 0.2);
+    --body-top: oklch(0.09 0.02 228);
+    --body-bottom: oklch(0.11 0.02 228);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 35%, transparent);
+    color: var(--color-foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility label-caps {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.72rem;
+  line-height: 1.1;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.enviro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.15rem;
+}
+
+.enviro-brand img {
+  width: 1.8rem;
+  height: 1.8rem;
+  display: block;
+  filter: drop-shadow(0 0 14px rgba(64, 222, 182, 0.35));
+}
+
+.map-route-flow {
+  animation: route-flow 1.4s linear infinite;
+}
+
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+.emergency-pulse {
+  animation: emergency-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes emergency-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--risk-red) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 12px color-mix(in oklch, var(--risk-red) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-route-flow,
+  .emergency-pulse {
+    animation: none;
+  }
+
+  .theme-switching *,
+  .theme-switching *::before,
+  .theme-switching *::after {
+    transition: none !important;
+  }
+}
