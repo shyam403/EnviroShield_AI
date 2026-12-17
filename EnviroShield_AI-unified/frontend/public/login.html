@@ -519,8 +519,59 @@
         localStorage.setItem(authStorageKey(), JSON.stringify(stored));
       }
 
-      async function authRequest(path, body) {
-        const response = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
+      // A rejected login (wrong password, existing account) carries a server
+      // message. Keep it apart from a network failure so the user is not told
+      // "wrong password" when the phone simply cannot reach the server.
+      function authError(message) {
+        var error = new Error(message);
+        error.name = "AuthError";
+        return error;
+      }
+
+      function unreachableError() {
+        return authError(
+          "Cannot reach the EnviroShield server from this phone. Check your internet connection (mobile data or Wi-Fi) and try again.",
+        );
+      }
+
+      function authMessage(data) {
+        return (
+          data.error_description || data.msg || data.message || data.error || "Authentication failed"
+        );
+      }
+
+      // Inside the Android APK the WebView fetch() can fail with the bare
+      // "Failed to fetch" error. The Capacitor HTTP plugin sends the same
+      // request through the native Android network client, so the login works
+      // even when the WebView blocks the call.
+      function nativeHttp() {
+        var capacitor = window.Capacitor;
+        if (capacitor && capacitor.Plugins && capacitor.Plugins.CapacitorHttp) {
+          return capacitor.Plugins.CapacitorHttp;
+        }
+        return null;
+      }
+
+      async function nativeAuthRequest(url, body) {
+        const http = nativeHttp();
+        const response = await http.request({
+          url: url,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+          },
+          data: body,
+        });
+        const data = response.data && typeof response.data === "object" ? response.data : {};
+        if (response.status < 200 || response.status >= 300) {
+          throw authError(authMessage(data));
+        }
+        return data;
+      }
+
+      async function webAuthRequest(url, body) {
+        const response = await fetch(url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -532,11 +583,30 @@
           return {};
         });
         if (!response.ok) {
-          throw new Error(
-            data.error_description || data.msg || data.message || data.error || "Authentication failed",
-          );
+          throw authError(authMessage(data));
         }
         return data;
+      }
+
+      async function authRequest(path, body) {
+        const url = SUPABASE_URL + "/auth/v1/" + path;
+
+        if (nativeHttp()) {
+          try {
+            return await nativeAuthRequest(url, body);
+          } catch (error) {
+            // Fall back to fetch() only when the native call did not reach the
+            // server at all.
+            if (error.name === "AuthError") throw error;
+          }
+        }
+
+        try {
+          return await webAuthRequest(url, body);
+        } catch (error) {
+          if (error.name === "AuthError") throw error;
+          throw unreachableError();
+        }
       }
 
       async function authenticate(mode) {
@@ -608,6 +678,17 @@
       document.getElementById("signup-btn").addEventListener("click", function () {
         void authenticate("signup");
       });
+
+      // Show the cause before the first attempt: a phone with no connection
+      // cannot sign in, and the message must say so instead of "Failed to fetch".
+      function reportConnection() {
+        if (navigator.onLine === false) {
+          showAlert("error", "This phone is offline. Turn on mobile data or Wi-Fi, then try again.");
+        }
+      }
+
+      window.addEventListener("online", reportConnection);
+      window.addEventListener("offline", reportConnection);
 
       // Only skip the form when an unexpired Supabase session already exists.
       window.addEventListener("load", function () {

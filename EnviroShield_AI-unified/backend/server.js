@@ -60,10 +60,13 @@ const DEFAULT_SENSOR_STATE = {
 let sensorState = { ...DEFAULT_SENSOR_STATE };
 let latestTelemetryAt = null;
 
+// The frontend dev server runs on :8080 (see README/RUNBOOK), and the Android
+// build of the same frontend calls from the Capacitor app origin.
 const defaultDevelopmentOrigins = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
+  'http://localhost:8080',
+  'http://127.0.0.1:8080',
   'https://localhost',
+  'capacitor://localhost',
 ];
 const configuredCorsOrigins = process.env.CORS_ORIGINS ?? process.env.CORS_ORIGIN;
 const allowedCorsOrigins = new Set(

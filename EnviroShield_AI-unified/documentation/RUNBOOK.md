@@ -4,7 +4,7 @@ This is the single source of truth for installing, starting, and checking the lo
 
 ## Requirements
 
-- Node.js and npm
+- Node.js 22.18 or newer and npm (the frontend unit tests execute TypeScript directly through `node --test`)
 - Python 3
 - Zephyr `west` and the Zephyr SDK, for building the firmware
 - Renode
@@ -22,6 +22,8 @@ Push-Location .\frontend
 npm ci
 Pop-Location
 ```
+
+`frontend/package-lock.json` (npm) and `frontend/bun.lock` (Bun) are both committed. This runbook uses **npm**: `npm ci` is authoritative here and the committed `package-lock.json` is in sync with `package.json`. If you prefer Bun, install with `bun install` and run scripts with `bun run`, which uses `bun.lock` — pick one package manager per checkout and never mix them, or the two lockfiles drift apart.
 
 Create separate local environment files from the safe templates:
 
@@ -107,7 +109,7 @@ Set-Location .\frontend
 npm run dev
 ```
 
-Open the local URL printed by Vite (normally `http://localhost:5173`). If prompted, use the demo login `demo@enviroshield.ai` / `password123`. This is frontend-only demo authentication, not production authentication.
+Vite serves the app at `http://localhost:8080` (port 8080 is pinned in the shared Vite config; Vite prints the URL). Sign-in is **Supabase Auth** — there is no shared demo account. Create an account in your Supabase project and sign in; new accounts are viewers until promoted with `select public.promote_owner('you@example.com');`. Authentication and the owner/viewer split are enforced by Supabase (RLS plus owner-only RPCs), not by the client.
 
 ## Change simulated values from the app (cloud path, no Renode)
 
