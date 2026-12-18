@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { loadLocal, saveLocal } from "./local-cache";
 
 export function useOnlineStatus() {
   const [online, setOnline] = useState(true);
@@ -29,16 +28,14 @@ export interface Fix {
 /**
  * Device GNSS with an honest fallback: when the signal drops we keep the last
  * known fix and say so, instead of pretending to know where the user is.
+ * R4 privacy: precise GPS coordinates stay in memory only and are never
+ * written to browser storage or printed to logs.
  */
 export function useDeviceLocation() {
   const [state, setState] = useState<FixState>("idle");
   const [fix, setFix] = useState<Fix | null>(null);
   const [lastKnown, setLastKnown] = useState<Fix | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLastKnown(loadLocal<Fix | null>("lastFix", null));
-  }, []);
 
   const start = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -57,7 +54,6 @@ export function useDeviceLocation() {
         };
         setFix(next);
         setLastKnown(next);
-        saveLocal("lastFix", next);
         setState("live");
       },
       (err) => {

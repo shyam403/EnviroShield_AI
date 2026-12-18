@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatAge } from "../lib/local-cache";
+import { roleLabel } from "../lib/roles";
 import type { SyncedDataset } from "../lib/sync";
 
 interface ProfileScreenProps {
@@ -23,6 +24,10 @@ interface ProfileScreenProps {
   sosResult: string | null;
   role: "owner" | "viewer" | null;
   realtimeStatus: "connecting" | "subscribed" | "disconnected";
+  locationShareEnabled: boolean;
+  locationShareBusy: boolean;
+  locationShareMessage: string | null;
+  onToggleLocationShare: (enabled: boolean) => void;
 }
 
 export default function ProfileScreen({
@@ -39,6 +44,10 @@ export default function ProfileScreen({
   sosResult,
   role,
   realtimeStatus,
+  locationShareEnabled,
+  locationShareBusy,
+  locationShareMessage,
+  onToggleLocationShare,
 }: ProfileScreenProps) {
   const [saveToast, setSaveToast] = useState(false);
   const [notifications, setNotifications] = useState({
@@ -101,7 +110,7 @@ export default function ProfileScreen({
                 {profile.bloodGroup ? `Blood: ${profile.bloodGroup}` : "Blood: Not set"}
               </span>
               <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-safe/15 text-safe uppercase">
-                {role === "owner" ? "Owner" : role === "viewer" ? "Viewer" : "Signed in"}
+                {roleLabel(role)}
               </span>
             </div>
           </div>
@@ -134,9 +143,10 @@ export default function ProfileScreen({
                 <input
                   type="email"
                   value={profile.email}
-                  onChange={(e) => onUpdateProfile("email", e.target.value)}
+                  readOnly
+                  title="Sign-in email cannot be changed here"
                   placeholder="name@example.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-background/60 border border-border text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary transition"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-background/60 border border-border text-foreground placeholder-muted-foreground text-sm opacity-70 cursor-not-allowed focus:outline-none"
                 />
               </div>
               <div>
@@ -308,6 +318,57 @@ export default function ProfileScreen({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Location Privacy & Sharing (R4) */}
+        <div className="p-5 rounded-2xl bg-secondary/60 border border-border space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
+                Location Privacy & Sharing
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                Your device location stays on this device unless you choose to share it. Sharing
+                saves your current location in your protected account record, readable only by you.
+                Exact coordinates are never written to audit logs or public APIs.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={locationShareEnabled}
+              aria-label="Share my location"
+              disabled={locationShareBusy}
+              onClick={() => onToggleLocationShare(!locationShareEnabled)}
+              className={`mt-0.5 flex h-11 w-14 shrink-0 items-center rounded-full border px-1 transition-colors disabled:opacity-50 ${
+                locationShareEnabled
+                  ? "border-safe/50 bg-safe/30"
+                  : "border-border bg-background/60"
+              }`}
+            >
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-full bg-background text-[10px] font-black text-foreground shadow-sm transition-transform ${
+                  locationShareEnabled ? "translate-x-6" : "translate-x-0"
+                }`}
+              >
+                {locationShareBusy ? "…" : locationShareEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
+          </div>
+          <p
+            className={`text-xs font-semibold ${
+              locationShareEnabled ? "text-safe" : "text-muted-foreground"
+            }`}
+          >
+            {locationShareEnabled
+              ? "Sharing is ON — your current location is saved in your private record."
+              : "Sharing is OFF — no live location is sent to the server."}
+          </p>
+          {locationShareMessage && (
+            <p role="status" className="text-xs text-warn leading-relaxed">
+              {locationShareMessage}
+            </p>
+          )}
         </div>
 
         {/* Emergency SOS Section */}

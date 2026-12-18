@@ -21,6 +21,12 @@ if (envPath) {
   require('dotenv').config({ path: envPath });
 }
 
+// R4 security modules (loaded after .env so rate limits and keys are ready).
+const { AppError, errorPayload } = require('./errors');
+const { authenticateUser, requireAdmin } = require('./auth');
+const { createLimiters } = require('./rate-limit');
+const { registerR4Routes } = require('./r4-routes');
+
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const app = express();
 const server = http.createServer(app);
@@ -82,6 +88,8 @@ if (allowedCorsOrigins.has('*')) {
 }
 
 app.disable('x-powered-by');
+// Never trust client-spoofed X-Forwarded-For headers for rate limiting or logs.
+app.set('trust proxy', false);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -90,10 +98,14 @@ app.use((req, res, next) => {
 });
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedCorsOrigins.has(origin)),
-  methods: ['GET', 'POST', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '64kb' }));
+
+const limiters = createLimiters();
+// Generous baseline limit for all API routes; health checks are skipped.
+app.use('/api', limiters.general);
 
 function sanitizeNumber(value, fallback) {
   const num = Number(value);
@@ -292,7 +304,10 @@ function forwardControlToBridge(payload) {
 }
 
 // Initialize SQLite database
-const db = new sqlite3.Database(path.resolve(__dirname, 'local_store.db'), (err) => {
+const SQLITE_DB_PATH = process.env.SQLITE_DB_PATH
+  ? path.resolve(process.env.SQLITE_DB_PATH)
+  : path.resolve(__dirname, 'local_store.db');
+const db = new sqlite3.Database(SQLITE_DB_PATH, (err) => {
   if (err) console.error('Error opening database', err);
   else {
     console.log('Connected to local SQLite database');
@@ -373,7 +388,7 @@ app.get('/api/sensors', (req, res) => {
   res.json(sensorState);
 });
 
-app.post('/api/sensors/manual', async (req, res) => {
+app.post('/api/sensors/manual', authenticateUser, requireAdmin, limiters.control, async (req, res) => {
   if (IS_PRODUCTION) {
     return res.status(501).json({ error: 'Renode controls are disabled in production' });
   }
@@ -406,7 +421,7 @@ app.post('/api/sensors/manual', async (req, res) => {
   res.json({ status: 'ok', sensor: nextState, bridge: syncResult });
 });
 
-app.post('/api/sensors/mode', async (req, res) => {
+app.post('/api/sensors/mode', authenticateUser, requireAdmin, limiters.control, async (req, res) => {
   if (IS_PRODUCTION) {
     return res.status(501).json({ error: 'Renode controls are disabled in production' });
   }
@@ -438,7 +453,7 @@ app.post('/api/sensors/mode', async (req, res) => {
   res.json({ status: 'ok', sensor: updateSensorState(nextState, 'manual') });
 });
 
-app.post('/api/telemetry', async (req, res) => {
+app.post('/api/telemetry', limiters.telemetry, async (req, res) => {
   const t = req.body;
 
   const validationError = validateTelemetryPayload(t);
@@ -625,13 +640,17 @@ app.get('/api/telemetry/history', async (req, res) => {
 app.get('/api/alerts', (req, res) => {
   // Return last 50 alerts
   db.all('SELECT * FROM alerts ORDER BY issued_at DESC LIMIT 50', (err, rows) => {
-    if (err) res.status(500).json({ error: err.message });
-    else res.json(rows);
+    if (err) {
+      console.error('[LOCAL_DB] Alerts query failed');
+      res.status(500).json(errorPayload('STORAGE_UNAVAILABLE', 'Alerts storage is unavailable'));
+    } else {
+      res.json(rows);
+    }
   });
 });
 
 // Control Endpoint to command Renode via Serial Bridge
-app.post('/api/control', async (req, res) => {
+app.post('/api/control', authenticateUser, requireAdmin, limiters.control, async (req, res) => {
   if (IS_PRODUCTION) {
     return res.status(501).json({ error: 'Renode controls are disabled in production' });
   }
@@ -730,17 +749,54 @@ wss.on('connection', (ws, req) => {
   console.log('Frontend connected to local websocket');
 });
 
+// R4 routes: authentication events, own profile, private locations, SOS,
+// admin user management and admin audit logs.
+registerR4Routes(app, { limiters, authenticateUser, requireAdmin });
+
+// Unknown API routes return a consistent JSON 404 (never an HTML page).
+app.use('/api', (req, res) => {
+  res.status(404).json(errorPayload('NOT_FOUND', 'API endpoint not found'));
+});
+
+// Central error handler. Invalid requests never crash the server, and internal
+// errors never expose stack traces, SQL errors or secrets.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  const statusCode = Number.isInteger(error.status) && error.status >= 400 && error.status < 500
-    ? error.status
-    : 500;
-  if (statusCode >= 500) {
-    console.error('[HTTP] Request failed:', error.message || String(error));
+
+  let statusCode = 500;
+  let code = 'INTERNAL_ERROR';
+  let message = 'Internal server error';
+  let details;
+
+  if (error instanceof AppError) {
+    statusCode = error.status;
+    code = error.code;
+    message = error.message;
+    details = error.details;
+  } else if (error && error.type === 'entity.parse.failed') {
+    statusCode = 400;
+    code = 'INVALID_JSON';
+    message = 'Invalid JSON body';
+  } else if (error && error.type === 'entity.too.large') {
+    statusCode = 413;
+    code = 'PAYLOAD_TOO_LARGE';
+    message = 'Request body is too large';
+  } else if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    statusCode = error.status;
+    code = 'BAD_REQUEST';
+    message = 'Invalid request';
+  } else if (error && error.code === 'SQLITE_ERROR') {
+    statusCode = 500;
+    code = 'STORAGE_UNAVAILABLE';
+    message = 'Storage is unavailable';
   }
-  res.status(statusCode).json({
-    error: statusCode >= 500 ? 'Internal server error' : error.message,
-  });
+
+  if (statusCode >= 500) {
+    // Log only a short safe message/code: never request bodies, tokens or coordinates.
+    const safeDetail = error && error.code ? String(error.code).slice(0, 64) : 'unexpected_error';
+    console.error('[HTTP] Request failed:', code, safeDetail);
+  }
+  res.status(statusCode).json(errorPayload(code, message, details));
 });
 
 const PORT = process.env.PORT === undefined ? 3001 : Number(process.env.PORT);

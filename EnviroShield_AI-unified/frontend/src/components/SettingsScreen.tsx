@@ -7,6 +7,7 @@ import {
   type TelemetryPhase,
 } from "../lib/cloud-telemetry";
 import type { SensorTelemetry } from "../lib/sync";
+import { roleLabel } from "../lib/roles";
 import type { SensorRegistry } from "../lib/sensor-devices";
 import SensorLocationManager from "./SensorLocationManager";
 
@@ -41,9 +42,9 @@ export default function SettingsScreen({
   telemetryPhase,
   realtimeStatus,
 }: SettingsScreenProps) {
-  // Developer Options are owner-only. `role` comes from the authenticated
-  // profile row, so a viewer cannot enable them by editing local state alone;
-  // the RPC behind every write re-checks the role in the database.
+  // Developer Options are Admin-only (database role owner). `role` comes from
+  // the authenticated profile row, so a Citizen cannot enable them by editing
+  // local state alone; the RPC behind every write re-checks the role in the database.
   const isOwner = role === "owner";
   const sourceKind = sourceKindOf(telemetry);
 
@@ -72,7 +73,7 @@ export default function SettingsScreen({
             </p>
           </div>
           <span className="shrink-0 px-2 py-0.5 rounded text-[10px] font-bold bg-safe/15 text-safe uppercase">
-            {role === "owner" ? "Owner" : role === "viewer" ? "Viewer" : "Signed in"}
+            {roleLabel(role)}
           </span>
         </div>
 
@@ -106,12 +107,12 @@ export default function SettingsScreen({
                     Developer Options
                   </h2>
                   <p className="text-[11px] text-muted-foreground/90">
-                    Owner-only simulation tooling
+                    Admin-only simulation tooling
                   </p>
                 </div>
               </div>
               <span className="shrink-0 px-2 py-0.5 rounded-full border border-info/30 bg-info/10 text-[10px] font-black uppercase tracking-wider text-info">
-                Owner
+                Admin
               </span>
             </div>
 
@@ -221,8 +222,8 @@ export default function SettingsScreen({
           </p>
           <p className="text-xs text-muted-foreground leading-relaxed">
             {isOwner
-              ? "As the owner you can publish simulation snapshots. Viewers see the same data read-only."
-              : "This account is read-only: it can view telemetry, maps and alerts but cannot change sensor values."}
+              ? "As the Admin you can publish simulation snapshots. Citizens see the same data read-only."
+              : "This account is a Citizen: it can view telemetry, maps and alerts but cannot change sensor values or admin settings."}
           </p>
         </div>
 

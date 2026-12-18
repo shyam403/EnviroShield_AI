@@ -451,7 +451,8 @@
         </button>
 
         <div class="footer-links">
-          Viewer accounts see the same live data as the owner, read-only.<br />
+          Citizen accounts (viewer role) see live data read-only. Admin accounts (owner role) manage
+          simulation, sensor locations and audit logs.<br />
           The first account is promoted to owner by the project administrator.
         </div>
       </div>
@@ -526,6 +527,24 @@
         var error = new Error(message);
         error.name = "AuthError";
         return error;
+      }
+
+      // R4 security audit trail on the local backend. Best effort only: sign-in
+      // never waits for it, and no password or token is ever logged or stored.
+      const SECURITY_API_URL = "http://localhost:3001";
+      async function notifySecurityBackend(path, token) {
+        try {
+          var headers = { "Content-Type": "application/json" };
+          if (token) headers.Authorization = "Bearer " + token;
+          await fetch(SECURITY_API_URL + path, {
+            method: "POST",
+            headers: headers,
+            body: "{}",
+            keepalive: true,
+          });
+        } catch (error) {
+          /* backend optional; login flow must not fail because of audit */
+        }
       }
 
       function unreachableError() {
@@ -656,6 +675,7 @@
 
           persistSession(session);
           localStorage.removeItem("enviroshield_authenticated");
+          void notifySecurityBackend("/api/auth/login", session.access_token);
 
           spinner.style.display = "none";
           buttonLabel.textContent = "Success!";
@@ -663,6 +683,9 @@
             window.location.href = "/";
           }, 400);
         } catch (error) {
+          if (mode === "signin" && error && error.name === "AuthError") {
+            void notifySecurityBackend("/api/auth/login-failed", null);
+          }
           submitButton.disabled = false;
           spinner.style.display = "none";
           buttonLabel.textContent = "Log In";

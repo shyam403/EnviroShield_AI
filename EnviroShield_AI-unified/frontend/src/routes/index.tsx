@@ -10,6 +10,7 @@ import {
   type Place,
 } from "@/data/city";
 
+import AdminScreen from "@/components/AdminScreen";
 import EmergencyOverlay from "@/components/EmergencyOverlay";
 import HomeDashboard from "@/components/HomeDashboard";
 import AlertsDashboard from "@/components/AlertsDashboard";
@@ -34,6 +35,7 @@ import { useSensorDevices } from "@/lib/sensor-devices";
 import type { SimulationValues } from "@/components/SensorControlPanel";
 import type { SensorTelemetry } from "@/lib/sync";
 import { supabase } from "@/integrations/supabase/client";
+import { ApiError, apiRequest, recordAuthEvent } from "@/lib/api";
 import { isSupabaseConfigured } from "@/lib/supabase-config";
 import type { Session } from "@supabase/supabase-js";
 import { assessSituation, evaluateOverallRisk, type AIMonitorResult } from "@/lib/ai-monitor";
@@ -121,7 +123,7 @@ function AuthenticatedEnviroShieldApp() {
    MAIN APP SHELL
 ========================================================= */
 
-type AppTab = "home" | "map" | "alerts" | "profile" | "settings";
+type AppTab = "home" | "map" | "alerts" | "profile" | "settings" | "admin";
 
 function EnviroShieldMainApp({ session }: { session: Session }) {
   const online = useOnlineStatus();
@@ -147,6 +149,9 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     "earthquake" | "air-pollution" | "flood" | null
   >(null);
   const [sosResult, setSosResult] = useState<string | null>(null);
+  const [locationShareEnabled, setLocationShareEnabled] = useState(false);
+  const [locationShareBusy, setLocationShareBusy] = useState(false);
+  const [locationShareMessage, setLocationShareMessage] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<{
     name: string;
@@ -223,12 +228,30 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
           setRole("viewer");
           return;
         }
-        setRole((data?.role as "owner" | "viewer" | undefined) ?? "viewer");
+        setRole(data?.role === "owner" ? "owner" : "viewer");
       });
     return () => {
       cancelled = true;
     };
   }, [session.user.id]);
+
+  // R4: read the owner's own sharing state from the security backend. The
+  // backend returns only the caller's record; failures are silent because
+  // location sharing stays OFF by default.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !online) return;
+    let cancelled = false;
+    void apiRequest<{ location: { is_shared: boolean } | null }>("/api/location/me")
+      .then((result) => {
+        if (!cancelled) setLocationShareEnabled(Boolean(result.location?.is_shared));
+      })
+      .catch(() => {
+        /* security backend not reachable yet; sharing stays OFF */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [online, session.user.id]);
 
   // Keep the dashboard's telemetry pointer on exactly what the cloud reported,
   // including null when the cloud has no row (so stale values disappear).
@@ -410,23 +433,101 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     ],
   );
 
-  // SOS Handler
+  // SOS Handler: records the activation on the R4 backend (owner-only row,
+  // audited without coordinates) and keeps the existing device share/copy
+  // behaviour so SOS still works when the backend is offline.
   const handleSendSos = async () => {
     const pos = livePosition ?? fallbackPosition ?? null;
     const text = pos
       ? `🚨 EnviroShield AI SOS! I require emergency assistance at coordinates: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}.`
       : "🚨 EnviroShield AI SOS! I require emergency assistance. Position unknown.";
 
+    let serverNote = "";
+    if (online) {
+      try {
+        const body = pos ? { latitude: pos.lat, longitude: pos.lng, accuracy_m: pos.accuracy } : {};
+        const saved = await apiRequest<{ sos: { id: string; has_fix: boolean } }>("/api/sos", {
+          method: "POST",
+          body,
+        });
+        serverNote = saved.sos.has_fix
+          ? " SOS recorded on the server."
+          : " SOS recorded on the server (no GPS fix).";
+      } catch (error) {
+        serverNote =
+          error instanceof ApiError && error.code === "RATE_LIMITED"
+            ? " Server record was rate-limited; device sharing still works."
+            : " Server record unavailable.";
+      }
+    }
+
     try {
       if (navigator.share) {
         await navigator.share({ title: "EnviroShield AI SOS", text });
-        setSosResult("SOS broadcasted to sharing apps.");
+        setSosResult(`SOS broadcasted to sharing apps.${serverNote}`);
       } else {
         await navigator.clipboard.writeText(text);
-        setSosResult("Emergency SOS coordinates copied to clipboard.");
+        setSosResult(`Emergency SOS coordinates copied to clipboard.${serverNote}`);
       }
     } catch {
-      setSosResult("Please call Disaster Helpline 1077 directly.");
+      setSosResult(`Please call Disaster Helpline 1077 directly.${serverNote}`);
+    }
+  };
+
+  // R4: explicit, user-controlled location sharing. Coordinates are sent only
+  // when the user turns sharing ON; the backend stores them in the owner-only
+  // location record and never writes coordinates into the audit trail.
+  const handleToggleLocationShare = async (next: boolean) => {
+    if (locationShareBusy) return;
+    setLocationShareMessage(null);
+    if (next) {
+      const pos = livePosition ?? fallbackPosition;
+      if (!pos) {
+        setLocationShareMessage(
+          "Location unavailable. Allow device location access, then try again.",
+        );
+        return;
+      }
+      setLocationShareBusy(true);
+      try {
+        const result = await apiRequest<{ location: { is_shared: boolean } }>("/api/location/me", {
+          method: "PUT",
+          body: {
+            latitude: pos.lat,
+            longitude: pos.lng,
+            accuracy_m: pos.accuracy,
+            label: "Live device location",
+            is_shared: true,
+          },
+        });
+        setLocationShareEnabled(Boolean(result.location?.is_shared));
+        setLocationShareMessage(
+          "Location sharing enabled. Only your account can read this location, and the action is recorded in the audit log.",
+        );
+      } catch (error) {
+        setLocationShareMessage(
+          error instanceof Error ? error.message : "Could not enable location sharing.",
+        );
+      } finally {
+        setLocationShareBusy(false);
+      }
+      return;
+    }
+
+    setLocationShareBusy(true);
+    try {
+      const result = await apiRequest<{ location: { is_shared: boolean } }>(
+        "/api/location/me/share",
+        { method: "DELETE" },
+      );
+      setLocationShareEnabled(Boolean(result.location?.is_shared));
+      setLocationShareMessage("Location sharing disabled.");
+    } catch (error) {
+      setLocationShareMessage(
+        error instanceof Error ? error.message : "Could not disable location sharing.",
+      );
+    } finally {
+      setLocationShareBusy(false);
     }
   };
 
@@ -435,8 +536,14 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     setSensorControlEnabled(enabled);
   };
 
-  // A viewer never renders the panel even if local state is tampered with.
+  // A citizen never renders the panel even if local state is tampered with.
   const showSensorControl = role === "owner" && sensorControlEnabled;
+  const isAdmin = role === "owner";
+
+  // If the role is not Admin, the admin tab is not reachable from the UI.
+  useEffect(() => {
+    if (tab === "admin" && role !== "owner") setTab("home");
+  }, [tab, role]);
 
   const handleUpdateProfile = (field: string, value: string) => {
     setProfile((prev) => ({ ...prev, [field]: value }));
@@ -448,11 +555,32 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     } catch {
       // ignore
     }
+    // R4: sync only permitted profile fields; the backend rejects role or
+    // email changes and records an audit event without personal values.
+    if (online) {
+      void apiRequest("/api/profile/me", {
+        method: "PATCH",
+        body: {
+          full_name: profile.name,
+          phone: profile.phone,
+          blood_group: profile.bloodGroup,
+          emergency_name: profile.emergencyName,
+          emergency_phone: profile.emergencyPhone,
+        },
+      }).catch(() => {
+        /* local profile remains saved when the security backend is offline */
+      });
+    }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await recordAuthEvent("logout");
+    } catch {
+      /* audit is best effort */
+    }
     localStorage.removeItem("enviroshield_authenticated");
-    void supabase.auth.signOut().finally(() => window.location.replace("/login.html"));
+    await supabase.auth.signOut().finally(() => window.location.replace("/login.html"));
   };
 
   const alertsCount = (dataset?.alerts?.length || 0) + (dataset?.closures?.length || 0);
@@ -568,7 +696,7 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
             onSaveProfile={handleSaveProfile}
-            onLogout={handleLogout}
+            onLogout={() => void handleLogout()}
             online={online}
             syncState={syncState}
             syncError={syncError}
@@ -578,6 +706,10 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
             sosResult={sosResult}
             role={role}
             realtimeStatus={cloud.realtime}
+            locationShareEnabled={locationShareEnabled}
+            locationShareBusy={locationShareBusy}
+            locationShareMessage={locationShareMessage}
+            onToggleLocationShare={(next) => void handleToggleLocationShare(next)}
           />
         )}
 
@@ -594,6 +726,8 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
             realtimeStatus={cloud.realtime}
           />
         )}
+
+        {tab === "admin" && isAdmin && <AdminScreen onBack={() => setTab("home")} />}
       </div>
 
       {/* ===================================================
@@ -603,13 +737,23 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
         aria-label="Primary"
         className="relative z-40 flex shrink-0 items-stretch justify-around border-t border-border bg-card/95 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-xl"
       >
-        {[
-          { id: "home" as const, label: "Home", icon: "🏠" },
-          { id: "map" as const, label: "Map", icon: "🗺️" },
-          { id: "alerts" as const, label: "Alerts", icon: "🔔", badge: alertsCount },
-          { id: "profile" as const, label: "Profile", icon: "👤" },
-          { id: "settings" as const, label: "Settings", icon: "⚙️" },
-        ].map((item) => {
+        {(isAdmin
+          ? [
+              { id: "home" as const, label: "Home", icon: "🏠" },
+              { id: "map" as const, label: "Map", icon: "🗺️" },
+              { id: "alerts" as const, label: "Alerts", icon: "🔔", badge: alertsCount },
+              { id: "profile" as const, label: "Profile", icon: "👤" },
+              { id: "settings" as const, label: "Settings", icon: "⚙️" },
+              { id: "admin" as const, label: "Admin", icon: "🛡️" },
+            ]
+          : [
+              { id: "home" as const, label: "Home", icon: "🏠" },
+              { id: "map" as const, label: "Map", icon: "🗺️" },
+              { id: "alerts" as const, label: "Alerts", icon: "🔔", badge: alertsCount },
+              { id: "profile" as const, label: "Profile", icon: "👤" },
+              { id: "settings" as const, label: "Settings", icon: "⚙️" },
+            ]
+        ).map((item) => {
           const active = tab === item.id;
           return (
             <button
