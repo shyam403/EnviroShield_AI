@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   BASE_ZONES,
@@ -11,13 +11,19 @@ import {
 } from "@/data/city";
 
 import AdminScreen from "@/components/AdminScreen";
+import AmbientBackground from "@/components/AmbientBackground";
 import EmergencyOverlay from "@/components/EmergencyOverlay";
 import HomeDashboard from "@/components/HomeDashboard";
+import InAppAlertModal from "@/components/InAppAlertModal";
+import RiskPredictionDashboard from "@/components/RiskPredictionDashboard";
 import AlertsDashboard from "@/components/AlertsDashboard";
 import MapScreen from "@/components/MapScreen";
 import ProfileScreen from "@/components/ProfileScreen";
 import SettingsScreen from "@/components/SettingsScreen";
+import LanguageMenu from "@/components/LanguageMenu";
 import ThemeMenu from "@/components/ThemeMenu";
+import OnboardingDialog from "@/components/OnboardingDialog";
+import { useI18n } from "@/lib/i18n";
 
 import { useDeviceLocation, useOnlineStatus } from "@/lib/hooks";
 import { readSensorControlEnabled, writeSensorControlEnabled } from "@/lib/dev-preferences";
@@ -39,6 +45,35 @@ import { ApiError, apiRequest, recordAuthEvent } from "@/lib/api";
 import { isSupabaseConfigured } from "@/lib/supabase-config";
 import type { Session } from "@supabase/supabase-js";
 import { assessSituation, evaluateOverallRisk, type AIMonitorResult } from "@/lib/ai-monitor";
+import {
+  evaluateCriticalPercent,
+  shouldTriggerCriticalAlert,
+  type AlertTriggerSnapshot,
+  type CriticalPercentEvaluation,
+} from "@/lib/critical-percent";
+import {
+  dispatchCriticalNotification,
+  getTierMeta,
+  readAlertPreferences,
+  writeAlertPreferences,
+  type AlertNotificationPreferences,
+} from "@/lib/alert-notifications";
+import {
+  getPhoneNotificationPermission,
+  isNativeCapacitorApp,
+  registerNotificationTapListener,
+  requestPhoneNotificationPermission,
+  type PhoneNotificationPermission,
+} from "@/lib/phone-notifications";
+import {
+  markOnboardingCompleted,
+  readOnboardingCompleted,
+} from "@/lib/onboarding";
+import { isTestMode } from "@/lib/test-mode";
+import {
+  SOS_TRACKING_DURATION_MS,
+  SOS_UPDATE_INTERVAL_MS,
+} from "@/lib/sos-tracking";
 
 /* =========================================================
    STATIC MAP INDEX
@@ -54,21 +89,21 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       {
-        title: "EnviroShield AI — Intelligent Disaster & Environmental Monitoring",
+        title: "EnviroShield AI — Flood Monitoring & Prediction",
       },
       {
         name: "description",
         content:
-          "Real-time environmental monitoring, offline hazard maps, early disaster detection, and safe-route evacuation guidance.",
+          "Flood monitoring, AI-based flood prediction, configurable flood alerts, offline flood maps and safe-route evacuation guidance for Kakinada District and the Godavari Basin.",
       },
       {
         property: "og:title",
-        content: "EnviroShield AI — Intelligent Environmental Monitoring",
+        content: "EnviroShield AI — Flood Intelligence Platform",
       },
       {
         property: "og:description",
         content:
-          "Smarter monitoring for flood, earthquake, and pollution threats with offline-first safe navigation.",
+          "Flood-only monitoring with AI prediction horizons, live station readings and offline-first safe navigation.",
       },
     ],
   }),
@@ -81,6 +116,7 @@ export const Route = createFileRoute("/")({
 ========================================================= */
 
 function AuthenticatedEnviroShieldApp() {
+  const { t } = useI18n();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
   useEffect(() => {
@@ -107,10 +143,16 @@ function AuthenticatedEnviroShieldApp() {
 
   if (session === undefined || session === null) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div className="flex items-center gap-3">
-          <span className="h-4 w-4 rounded-full bg-primary animate-ping" />
-          <span className="text-sm font-semibold tracking-wide">Loading EnviroShield AI...</span>
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background text-foreground px-6">
+        <AmbientBackground />
+        <div className="glass-card relative z-10 w-full max-w-xs rounded-3xl p-5 text-center space-y-3">
+          <div className="flex items-center justify-center gap-2.5">
+            <span className="subtle-pulse-dot h-3 w-3 rounded-full bg-primary shadow-[0_0_12px_var(--primary)]" />
+            <span className="text-sm font-semibold tracking-wide">{t("app.loading")}</span>
+          </div>
+          <div className="subtle-loader-track h-1.5 w-full">
+            <div className="subtle-loader-bar" />
+          </div>
         </div>
       </div>
     );
@@ -123,9 +165,10 @@ function AuthenticatedEnviroShieldApp() {
    MAIN APP SHELL
 ========================================================= */
 
-type AppTab = "home" | "map" | "alerts" | "profile" | "settings" | "admin";
+type AppTab = "home" | "map" | "alerts" | "risk" | "profile" | "settings" | "admin";
 
 function EnviroShieldMainApp({ session }: { session: Session }) {
+  const { t } = useI18n();
   const online = useOnlineStatus();
   const loc = useDeviceLocation();
 
@@ -143,12 +186,25 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
   const [sensorControlEnabled, setSensorControlEnabled] = useState<boolean>(() =>
     readSensorControlEnabled(),
   );
+  const [alertPrefs, setAlertPrefs] = useState<AlertNotificationPreferences>(() =>
+    readAlertPreferences(),
+  );
+  const [phoneNotifPermission, setPhoneNotifPermission] =
+    useState<PhoneNotificationPermission>("prompt");
+  const [inAppAlert, setInAppAlert] = useState<{
+    evaluation: CriticalPercentEvaluation;
+    isTest: boolean;
+  } | null>(null);
+  const [alertPopupMode, setAlertPopupMode] = useState<"closed" | "expanded" | "minimized">(
+    "closed",
+  );
+  const alertTriggerRef = useRef<AlertTriggerSnapshot | null>(null);
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
   const [emergency, setEmergency] = useState(false);
   const [disasterMenuOpen, setDisasterMenuOpen] = useState(false);
-  const [selectedDisaster, setSelectedDisaster] = useState<
-    "earthquake" | "air-pollution" | "flood" | null
-  >(null);
   const [sosResult, setSosResult] = useState<string | null>(null);
+  const [sosPeriodicActive, setSosPeriodicActive] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [locationShareEnabled, setLocationShareEnabled] = useState(false);
   const [locationShareBusy, setLocationShareBusy] = useState(false);
   const [locationShareMessage, setLocationShareMessage] = useState<string | null>(null);
@@ -192,6 +248,10 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     setDataset(cached ? { ...cached, telemetry: null } : null);
     const stopLoc = loc.start();
     return stopLoc;
+  }, []);
+
+  useEffect(() => {
+    setOnboardingOpen(!readOnboardingCompleted());
   }, []);
 
   // Sync Dataset
@@ -278,11 +338,13 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     if (!isSupabaseConfigured) throw new Error("Cloud control is not configured.");
     if (role !== "owner") throw new Error("Only the owner account can change simulation values.");
 
-    const { data, error } = await supabase.rpc("owner_set_telemetry", {
-      p_water_distance_cm: values.waterDistanceCm,
-      p_earthquake_level: values.earthquakeLevel,
-      p_air_quality: values.airQuality,
-      p_water_quality: values.waterQuality,
+    const { data, error } = await supabase.rpc("owner_set_flood_telemetry", {
+      p_rainfall_intensity_mm_h: values.rainfallIntensityMmH,
+      p_river_water_level_m: values.riverWaterLevelM,
+      p_water_level_rise_rate_m_h: values.waterLevelRiseRateMh,
+      p_soil_moisture_pct: values.soilMoisturePct,
+      p_reservoir_level_m: values.reservoirLevelM,
+      p_station_id: "ENVIRO-001",
     });
 
     if (error) throw new Error(error.message);
@@ -333,6 +395,12 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
 
   const livePosition = loc.state === "live" ? loc.fix : null;
   const fallbackPosition = loc.lastKnown;
+  const sosIntervalRef = useRef<number | null>(null);
+  const sosTimeoutRef = useRef<number | null>(null);
+  const livePositionRef = useRef(livePosition);
+  const fallbackPositionRef = useRef(fallbackPosition);
+  livePositionRef.current = livePosition;
+  fallbackPositionRef.current = fallbackPosition;
 
   // Same origin rules as the Map screen: a live fix is only usable when it falls
   // inside the bundled offline map, otherwise fall back to the last known fix
@@ -391,6 +459,113 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     [dataset?.telemetry],
   );
 
+  useEffect(() => {
+    if (!dataset?.telemetry) {
+      alertTriggerRef.current = null;
+      return;
+    }
+
+    const decision = shouldTriggerCriticalAlert(
+      alertTriggerRef.current,
+      telemetryRisk.criticalEvaluation,
+      {
+        enabled: alertPrefs.enabled,
+        thresholdPercent: alertPrefs.thresholdPercent,
+      },
+    );
+    alertTriggerRef.current = decision.nextSnapshot;
+
+    if (decision.reason === "below-threshold" || decision.reason === "disabled") {
+      setInAppAlert((current) => (current?.isTest ? current : null));
+      setAlertPopupMode((current) => (current !== "closed" ? "closed" : current));
+      return;
+    }
+
+    if (decision.shouldNotify) {
+      setDismissedBannerKey(null);
+      setInAppAlert({ evaluation: telemetryRisk.criticalEvaluation, isTest: false });
+      setAlertPopupMode("expanded");
+      dispatchCriticalNotification(telemetryRisk.criticalEvaluation, alertPrefs, {
+        onOpenAlerts: () => setTab("alerts"),
+        onOpenMap: () => setTab("map"),
+      });
+    }
+  }, [dataset?.telemetry, telemetryRisk.criticalEvaluation, alertPrefs]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+
+    void (async () => {
+      const native = await isNativeCapacitorApp();
+      let perm = await getPhoneNotificationPermission();
+      if (native && perm === "prompt" && alertPrefs.enabled && alertPrefs.phoneCentreEnabled) {
+        perm = await requestPhoneNotificationPermission();
+      }
+      if (!cancelled) {
+        setPhoneNotifPermission(perm);
+      }
+
+      const unsubscribe = await registerNotificationTapListener((targetTab) => {
+        setTab(targetTab);
+      });
+      if (cancelled) {
+        unsubscribe();
+      } else {
+        cleanup = unsubscribe;
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, []);
+
+  const handleRequestPhonePermission = async () => {
+    const perm = await requestPhoneNotificationPermission();
+    setPhoneNotifPermission(perm);
+  };
+
+  const handleUpdateAlertPrefs = (next: AlertNotificationPreferences) => {
+    writeAlertPreferences(next);
+    setAlertPrefs(next);
+    if (next.enabled && next.phoneCentreEnabled && phoneNotifPermission === "prompt") {
+      void handleRequestPhonePermission();
+    }
+  };
+
+  const handleCompleteOnboarding = () => {
+    markOnboardingCompleted();
+    setOnboardingOpen(false);
+  };
+
+  const handleTestAlertNotification = async () => {
+    if (alertPrefs.phoneCentreEnabled && phoneNotifPermission === "prompt") {
+      await handleRequestPhonePermission();
+    }
+    const sampleEvaluation =
+      telemetryRisk.criticalPercent >= alertPrefs.thresholdPercent
+        ? telemetryRisk.criticalEvaluation
+        : evaluateCriticalPercent({
+            river_water_level_m:
+              alertPrefs.thresholdPercent >= 90 ? 8.5 : alertPrefs.thresholdPercent >= 75 ? 6.5 : 4.8,
+            rainfall_intensity_mm_h: 12,
+            soil_moisture_pct: 55,
+            water_level_rise_rate_m_h: 0.08,
+            reservoir_level_m: 10,
+          });
+
+    setDismissedBannerKey(null);
+    setInAppAlert({ evaluation: sampleEvaluation, isTest: true });
+    setAlertPopupMode("expanded");
+    dispatchCriticalNotification(sampleEvaluation, alertPrefs, {
+      isTest: true,
+      onOpenAlerts: () => setTab("alerts"),
+      onOpenMap: () => setTab("map"),
+    });
+  };
+
   // AI Monitor Assessment
   const aiMonitor = useMemo<AIMonitorResult>(
     () =>
@@ -402,7 +577,7 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
         risk:
           telemetryRisk.overallRisk === "HIGH" || telemetryRisk.overallRisk === "CRITICAL"
             ? "red"
-            : telemetryRisk.overallRisk === "MEDIUM"
+            : telemetryRisk.overallRisk === "MODERATE"
               ? "yellow"
               : "green",
         hazardAhead:
@@ -412,7 +587,7 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
             ? 20
             : telemetryRisk.overallRisk === "HIGH"
               ? 45
-              : telemetryRisk.overallRisk === "MEDIUM"
+              : telemetryRisk.overallRisk === "MODERATE"
                 ? 70
                 : 92,
         dangerousSections: telemetryRisk.alerts.length,
@@ -433,11 +608,84 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     ],
   );
 
+  const stopPeriodicSosTracking = useCallback(() => {
+    if (sosIntervalRef.current !== null) {
+      window.clearInterval(sosIntervalRef.current);
+      sosIntervalRef.current = null;
+    }
+    if (sosTimeoutRef.current !== null) {
+      window.clearTimeout(sosTimeoutRef.current);
+      sosTimeoutRef.current = null;
+    }
+    setSosPeriodicActive(false);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (sosIntervalRef.current !== null) window.clearInterval(sosIntervalRef.current);
+      if (sosTimeoutRef.current !== null) window.clearTimeout(sosTimeoutRef.current);
+    },
+    [],
+  );
+
+  const startPeriodicSosTracking = useCallback(() => {
+    if (sosIntervalRef.current !== null || isTestMode()) return;
+    setSosPeriodicActive(true);
+    setSosResult(t("profile.sosTrackingActive"));
+
+    let updating = false;
+    const updateLocation = async () => {
+      if (updating) return;
+      updating = true;
+      const pos = livePositionRef.current ?? fallbackPositionRef.current;
+      if (!pos) {
+        setSosResult(t("profile.sosTrackingUnavailable"));
+        updating = false;
+        return;
+      }
+      try {
+        const result = await apiRequest<{ location: { is_shared: boolean } }>("/api/location/me", {
+          method: "PUT",
+          body: {
+            latitude: pos.lat,
+            longitude: pos.lng,
+            accuracy_m: pos.accuracy,
+            label: "SOS live location",
+            is_shared: true,
+          },
+        });
+        setLocationShareEnabled(Boolean(result.location?.is_shared));
+        setSosResult(t("profile.sosTrackingActive"));
+      } catch (error) {
+        setSosResult(
+          error instanceof Error
+            ? `${t("profile.sosTrackingUnavailable")} ${error.message}`
+            : t("profile.sosTrackingUnavailable"),
+        );
+      } finally {
+        updating = false;
+      }
+    };
+
+    sosIntervalRef.current = window.setInterval(() => {
+      void updateLocation();
+    }, SOS_UPDATE_INTERVAL_MS);
+    sosTimeoutRef.current = window.setTimeout(() => {
+      stopPeriodicSosTracking();
+      setSosResult(t("profile.sosTrackingStopped"));
+    }, SOS_TRACKING_DURATION_MS);
+  }, [stopPeriodicSosTracking, t]);
+
   // SOS Handler: records the activation on the R4 backend (owner-only row,
   // audited without coordinates) and keeps the existing device share/copy
   // behaviour so SOS still works when the backend is offline.
   const handleSendSos = async () => {
-    const pos = livePosition ?? fallbackPosition ?? null;
+    if (isTestMode()) {
+      setSosResult(t("profile.sosTestMode"));
+      return;
+    }
+
+    const pos = livePositionRef.current ?? fallbackPositionRef.current;
     const text = pos
       ? `🚨 EnviroShield AI SOS! I require emergency assistance at coordinates: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}.`
       : "🚨 EnviroShield AI SOS! I require emergency assistance. Position unknown.";
@@ -471,6 +719,13 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
       }
     } catch {
       setSosResult(`Please call Disaster Helpline 1077 directly.${serverNote}`);
+    }
+
+    if (
+      online &&
+      window.confirm(t("profile.sosTrackingConsent"))
+    ) {
+      startPeriodicSosTracking();
     }
   };
 
@@ -583,14 +838,67 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
     await supabase.auth.signOut().finally(() => window.location.replace("/login.html"));
   };
 
-  const alertsCount = (dataset?.alerts?.length || 0) + (dataset?.closures?.length || 0);
+  const activeAlertCount =
+    dataset?.telemetry && telemetryRisk.alerts.length === 0
+      ? 0
+      : telemetryRisk.alerts.length > 0
+        ? telemetryRisk.alerts.length
+        : dataset?.alerts?.length || 0;
+  const alertsCount = activeAlertCount + (dataset?.closures?.length || 0);
+
+  const bannerEvaluation =
+    alertPopupMode === "minimized" && inAppAlert
+      ? inAppAlert.evaluation
+      : telemetryRisk.criticalEvaluation;
+  const bannerIsTest = alertPopupMode === "minimized" && Boolean(inAppAlert?.isTest);
+  const bannerKey = `${bannerEvaluation.tier}:${bannerEvaluation.dominantSensor ?? "none"}`;
+  const hasLiveTelemetry = Boolean(dataset?.telemetry);
+  const thresholdExceeded =
+    alertPrefs.enabled &&
+    hasLiveTelemetry &&
+    telemetryRisk.criticalTier !== "normal" &&
+    telemetryRisk.criticalPercent >= Math.max(50, alertPrefs.thresholdPercent);
+  const showMinimizedBar =
+    alertPopupMode !== "expanded" &&
+    ((alertPopupMode === "minimized" && Boolean(inAppAlert)) ||
+      (!hasLiveTelemetry && aiMonitor.severity === "critical") ||
+      (thresholdExceeded && dismissedBannerKey !== bannerKey));
+  const bannerTier =
+    alertPopupMode === "minimized" && inAppAlert
+      ? inAppAlert.evaluation.tier === "normal"
+        ? "warning"
+        : inAppAlert.evaluation.tier
+      : hasLiveTelemetry
+        ? telemetryRisk.criticalTier
+        : aiMonitor.severity === "critical"
+          ? "critical"
+          : "normal";
+  const bannerIsCritical = bannerTier === "critical";
+  const bannerMeta = getTierMeta(bannerTier);
+  const bannerTierLabel = t(`criticalAlert.tier.${bannerTier}`);
+  const dominantHazard = bannerEvaluation.dominantSensor
+    ? bannerEvaluation.sensors[bannerEvaluation.dominantSensor]
+    : null;
+  const dominantHazardLabel = dominantHazard
+    ? dominantHazard.sensor === "flood"
+      ? t("ai.alert.flood")
+      : dominantHazard.sensor === "rainfall"
+        ? t("ai.alert.air")
+        : dominantHazard.sensor === "rise_rate"
+          ? t("ai.alert.riseRate")
+          : dominantHazard.sensor === "soil_moisture"
+            ? t("ai.alert.soilMoisture")
+            : t("ai.alert.reservoir")
+    : null;
 
   return (
     <main className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background font-sans antialiased select-none">
+      <AmbientBackground tier={telemetryRisk.criticalTier} />
+
       {/* ===================================================
-          TOP GLOBAL APP BAR
+          TOP GLASS TASKBAR
       =================================================== */}
-      <header className="relative z-40 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card/95 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] shadow-[0_12px_30px_-20px_rgba(0,0,0,0.95)] backdrop-blur-md">
+      <header className="glass-taskbar relative z-40 flex shrink-0 items-center justify-between gap-2 border-b px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         {/* Status-bar scrim: the header is deliberately readable under the Android system bar. */}
         <div
           aria-hidden="true"
@@ -604,154 +912,222 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
           />
           <div>
             <span className="font-display text-base font-black tracking-wider text-foreground">
-              ENVIROSHIELD
+              {t("app.name").toUpperCase()}
             </span>
-            <span className="text-[10px] font-bold text-safe ml-1">AI</span>
+            <span className="text-[10px] font-bold text-safe ml-1">{t("app.aiTag")}</span>
           </div>
         </div>
 
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex items-center gap-1.5 sm:gap-2">
+          <LanguageMenu />
           <ThemeMenu />
 
           <button
             type="button"
             onClick={() => setDisasterMenuOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-danger/10 border border-danger/30 text-[11px] font-bold text-danger hover:bg-danger/15 transition"
+            className="btn-press glass-card flex items-center gap-1.5 px-2.5 py-1 rounded-full border-danger/35 text-[11px] font-bold text-danger"
           >
             <span>⚡</span>
-            <span className="hidden sm:inline">Disaster Hub</span>
+            <span className="hidden sm:inline">{t("header.disasterHub")}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setEmergency(true)}
-            className="px-3 py-1 rounded-full bg-danger hover:bg-danger/90 text-white text-[11px] font-bold tracking-wider uppercase transition shadow-lg shadow-red-600/30 animate-pulse"
+            className="btn-press glow-btn-danger px-3 py-1 rounded-full bg-danger hover:bg-danger/90 text-white text-[11px] font-bold tracking-wider uppercase emergency-pulse"
           >
-            SOS
+            {t("header.sos")}
           </button>
         </div>
       </header>
 
       {/* ===================================================
-          PERSISTENT CRITICAL ALERT BANNER (IF CRITICAL)
+          MINIMIZED ALERT BAR (BELOW HEADER, CLEAR OF STATUS BAR)
       =================================================== */}
-      {aiMonitor.severity === "critical" && (
-        <div className="z-30 bg-danger px-4 py-2.5 text-white flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2 text-xs font-bold truncate">
-            <span>🚨</span>
-            <span className="truncate">CRITICAL HAZARD: Immediate Evacuation Suggested</span>
-          </div>
+      {showMinimizedBar && (
+        <div
+          className={`z-30 px-4 py-2 flex items-center justify-between gap-2 shadow-md ${
+            bannerIsCritical || bannerTier === "high"
+              ? "bg-danger text-white"
+              : "bg-warn text-background"
+          }`}
+        >
           <button
             type="button"
-            onClick={() => setTab("map")}
-            className="px-3 py-1 rounded bg-black/30 text-xs font-bold text-white hover:bg-black/50 shrink-0"
+            onClick={() => {
+              if (!inAppAlert && hasLiveTelemetry) {
+                setInAppAlert({ evaluation: telemetryRisk.criticalEvaluation, isTest: false });
+              }
+              setAlertPopupMode("expanded");
+            }}
+            className="flex items-center gap-2 text-xs font-bold min-w-0 text-left flex-1"
           >
-            View Route
+            <span className="shrink-0">{bannerMeta.icon}</span>
+            <span className="truncate">
+              {hasLiveTelemetry || bannerIsTest
+                ? `${bannerIsTest ? "[TEST] " : ""}${bannerEvaluation.overallPercent}% ${bannerTierLabel}${
+                    dominantHazard && dominantHazardLabel
+                      ? ` • ${dominantHazardLabel} (${dominantHazard.valueText})`
+                      : ""
+                  }`
+                : t("banner.criticalHazard")}
+            </span>
           </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAlertPopupMode("closed");
+                setTab("map");
+              }}
+              className="px-2.5 py-1 rounded bg-black/35 text-xs font-bold text-white hover:bg-black/50"
+            >
+              {t("criticalAlert.safeRoute")}
+            </button>
+            {(!bannerIsCritical || bannerIsTest) && (
+              <button
+                type="button"
+                aria-label={t("criticalAlert.dismiss")}
+                onClick={() => {
+                  setDismissedBannerKey(bannerKey);
+                  setAlertPopupMode("closed");
+                  if (bannerIsTest) setInAppAlert(null);
+                }}
+                className="px-1.5 py-1 rounded bg-black/20 text-xs font-bold text-white hover:bg-black/40"
+              >
+                ✕
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {/* ===================================================
-          MAIN CONTENT AREA (TAB ROUTING)
+          MAIN CONTENT AREA (TAB ROUTING + PAGE TRANSITION)
       =================================================== */}
-      <div className="relative flex-1 min-h-0 overflow-hidden">
-        {tab === "home" && (
-          <HomeDashboard
-            dataset={dataset}
-            aiMonitor={aiMonitor}
-            risk={telemetryRisk}
-            online={online}
-            onNavigate={(nextTab) => setTab(nextTab as AppTab)}
-            telemetryPhase={cloud.phase}
-            profileName={profile.name}
-            onSaveSimulation={saveCloudSimulation}
-            showSensorControl={showSensorControl}
-          />
-        )}
+      <div className="relative z-10 flex-1 min-h-0 overflow-hidden">
+        <div key={tab} className="h-full page-transition">
+          {tab === "home" && (
+            <HomeDashboard
+              dataset={dataset}
+              previousTelemetry={cloud.previousTelemetry}
+              aiMonitor={aiMonitor}
+              risk={telemetryRisk}
+              online={online}
+              onNavigate={(nextTab) => setTab(nextTab as AppTab)}
+              telemetryPhase={cloud.phase}
+              profileName={profile.name}
+              onSaveSimulation={saveCloudSimulation}
+              showSensorControl={showSensorControl}
+              alertThresholdPercent={alertPrefs.thresholdPercent}
+            />
+          )}
 
-        {tab === "map" && (
-          <MapScreen
-            dataset={dataset}
-            online={online}
-            telemetryPhase={cloud.phase}
-            livePosition={livePosition}
-            fallbackPosition={fallbackPosition}
-            locationState={loc.state}
-            sensorRegistry={sensorRegistry}
-            deviceTelemetry={cloud.latestByDevice}
-          />
-        )}
+          {tab === "map" && (
+            <MapScreen
+              dataset={dataset}
+              online={online}
+              telemetryPhase={cloud.phase}
+              livePosition={livePosition}
+              fallbackPosition={fallbackPosition}
+              locationState={loc.state}
+              sensorRegistry={sensorRegistry}
+              deviceTelemetry={cloud.latestByDevice}
+            />
+          )}
 
-        {tab === "alerts" && (
-          <AlertsDashboard
-            dataset={dataset}
-            risk={telemetryRisk}
-            closures={closures}
-            onNavigateToMap={() => setTab("map")}
-          />
-        )}
+          {tab === "alerts" && (
+            <AlertsDashboard
+              dataset={dataset}
+              risk={telemetryRisk}
+              closures={closures}
+              onNavigateToMap={() => setTab("map")}
+              alertThresholdPercent={alertPrefs.thresholdPercent}
+              alertNotificationsEnabled={alertPrefs.enabled}
+            />
+          )}
 
-        {tab === "profile" && (
-          <ProfileScreen
-            profile={profile}
-            onUpdateProfile={handleUpdateProfile}
-            onSaveProfile={handleSaveProfile}
-            onLogout={() => void handleLogout()}
-            online={online}
-            syncState={syncState}
-            syncError={syncError}
-            dataset={dataset}
-            onSync={runSync}
-            onSendSos={handleSendSos}
-            sosResult={sosResult}
-            role={role}
-            realtimeStatus={cloud.realtime}
-            locationShareEnabled={locationShareEnabled}
-            locationShareBusy={locationShareBusy}
-            locationShareMessage={locationShareMessage}
-            onToggleLocationShare={(next) => void handleToggleLocationShare(next)}
-          />
-        )}
+          {tab === "risk" && (
+            <RiskPredictionDashboard
+              livePosition={livePosition}
+              fallbackPosition={fallbackPosition}
+            />
+          )}
 
-        {tab === "settings" && (
-          <SettingsScreen
-            role={role}
-            sensorRegistry={sensorRegistry}
-            account={{ name: profile.name, email: profile.email }}
-            sensorControlEnabled={sensorControlEnabled}
-            onToggleSensorControl={toggleSensorControl}
-            onOpenSensorControl={() => setTab("home")}
-            telemetry={cloud.telemetry}
-            telemetryPhase={cloud.phase}
-            realtimeStatus={cloud.realtime}
-          />
-        )}
+          {tab === "profile" && (
+            <ProfileScreen
+              profile={profile}
+              onUpdateProfile={handleUpdateProfile}
+              onSaveProfile={handleSaveProfile}
+              onLogout={() => void handleLogout()}
+              online={online}
+              syncState={syncState}
+              syncError={syncError}
+              dataset={dataset}
+              onSync={runSync}
+              onSendSos={handleSendSos}
+              sosResult={sosResult}
+              sosPeriodicActive={sosPeriodicActive}
+              onStopPeriodicSos={stopPeriodicSosTracking}
+              role={role}
+              realtimeStatus={cloud.realtime}
+              locationShareEnabled={locationShareEnabled}
+              locationShareBusy={locationShareBusy}
+              locationShareMessage={locationShareMessage}
+              onToggleLocationShare={(next) => void handleToggleLocationShare(next)}
+            />
+          )}
 
-        {tab === "admin" && isAdmin && <AdminScreen onBack={() => setTab("home")} />}
+          {tab === "settings" && (
+            <SettingsScreen
+              role={role}
+              sensorRegistry={sensorRegistry}
+              account={{ name: profile.name, email: profile.email }}
+              sensorControlEnabled={sensorControlEnabled}
+              onToggleSensorControl={toggleSensorControl}
+              onOpenSensorControl={() => setTab("home")}
+              telemetry={cloud.telemetry}
+              telemetryPhase={cloud.phase}
+              realtimeStatus={cloud.realtime}
+              alertPrefs={alertPrefs}
+              onUpdateAlertPrefs={handleUpdateAlertPrefs}
+              onTestAlertNotification={() => {
+                void handleTestAlertNotification();
+              }}
+              phoneNotifPermission={phoneNotifPermission}
+              onRequestPhonePermission={handleRequestPhonePermission}
+              onReplayOnboarding={() => setOnboardingOpen(true)}
+            />
+          )}
+
+          {tab === "admin" && isAdmin && <AdminScreen onBack={() => setTab("home")} />}
+        </div>
       </div>
 
       {/* ===================================================
-          INSTAGRAM-STYLE BOTTOM NAVIGATION BAR
+          BOTTOM GLASS TASKBAR
       =================================================== */}
       <nav
-        aria-label="Primary"
-        className="relative z-40 flex shrink-0 items-stretch justify-around border-t border-border bg-card/95 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-xl"
+        aria-label={t("nav.primaryLabel")}
+        className="glass-taskbar relative z-40 mx-2 mb-[calc(0.4rem+env(safe-area-inset-bottom))] flex shrink-0 items-stretch justify-around rounded-2xl border px-1.5 py-1.5"
       >
         {(isAdmin
           ? [
-              { id: "home" as const, label: "Home", icon: "🏠" },
-              { id: "map" as const, label: "Map", icon: "🗺️" },
-              { id: "alerts" as const, label: "Alerts", icon: "🔔", badge: alertsCount },
-              { id: "profile" as const, label: "Profile", icon: "👤" },
-              { id: "settings" as const, label: "Settings", icon: "⚙️" },
+              { id: "home" as const, label: t("nav.home"), icon: "🏠" },
+              { id: "map" as const, label: t("nav.map"), icon: "🗺️" },
+              { id: "alerts" as const, label: t("nav.alerts"), icon: "🔔", badge: alertsCount },
+              { id: "risk" as const, label: t("nav.risk"), icon: "🌊" },
+              { id: "profile" as const, label: t("nav.profile"), icon: "👤" },
+              { id: "settings" as const, label: t("nav.settings"), icon: "⚙️" },
               { id: "admin" as const, label: "Admin", icon: "🛡️" },
             ]
           : [
-              { id: "home" as const, label: "Home", icon: "🏠" },
-              { id: "map" as const, label: "Map", icon: "🗺️" },
-              { id: "alerts" as const, label: "Alerts", icon: "🔔", badge: alertsCount },
-              { id: "profile" as const, label: "Profile", icon: "👤" },
-              { id: "settings" as const, label: "Settings", icon: "⚙️" },
+              { id: "home" as const, label: t("nav.home"), icon: "🏠" },
+              { id: "map" as const, label: t("nav.map"), icon: "🗺️" },
+              { id: "alerts" as const, label: t("nav.alerts"), icon: "🔔", badge: alertsCount },
+              { id: "risk" as const, label: t("nav.risk"), icon: "🌊" },
+              { id: "profile" as const, label: t("nav.profile"), icon: "👤" },
+              { id: "settings" as const, label: t("nav.settings"), icon: "⚙️" },
             ]
         ).map((item) => {
           const active = tab === item.id;
@@ -762,26 +1138,47 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
               onClick={() => setTab(item.id)}
               aria-current={active ? "page" : undefined}
               aria-label={item.label}
-              className={`relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 transition-all ${
+              className={`btn-press relative flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 ${
                 active
-                  ? "text-safe font-bold"
+                  ? "bg-primary/15 text-safe font-bold shadow-[inset_0_1px_0_var(--glass-highlight)]"
                   : "text-muted-foreground hover:text-foreground font-medium"
               }`}
             >
               <div className="relative">
                 <span className="text-xl leading-none">{item.icon}</span>
                 {item.badge != null && item.badge > 0 && (
-                  <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-white shadow">
+                  <span className="glow-btn-danger absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">
                     {item.badge}
                   </span>
                 )}
               </div>
               <span className="text-[10.5px] tracking-tight">{item.label}</span>
-              {active && <span className="absolute bottom-0.5 h-1 w-1 rounded-full bg-primary" />}
+              {active && (
+                <span className="subtle-pulse-dot absolute bottom-1 h-1 w-4 rounded-full bg-primary" />
+              )}
             </button>
           );
         })}
       </nav>
+
+      {/* ===================================================
+          CENTERED IN-APP ALERT MODAL
+      =================================================== */}
+      {alertPopupMode === "expanded" && inAppAlert && (
+        <InAppAlertModal
+          evaluation={inAppAlert.evaluation}
+          isTest={inAppAlert.isTest}
+          onHome={() => {
+            setTab("home");
+            setAlertPopupMode("minimized");
+          }}
+          onSafeRoute={() => {
+            setAlertPopupMode("closed");
+            setTab("map");
+          }}
+          onMinimize={() => setAlertPopupMode("minimized")}
+        />
+      )}
 
       {/* ===================================================
           EMERGENCY FULLSCREEN OVERLAY
@@ -803,21 +1200,21 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
       )}
 
       {/* ===================================================
-          DISASTER HUB OVERLAY
+          DISASTER HUB GLASS SHEET
       =================================================== */}
       {disasterMenuOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-background/95 backdrop-blur-xl text-foreground px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] flex flex-col justify-between">
-          <div className="max-w-md mx-auto w-full pt-4 space-y-6">
+        <div className="glass-backdrop fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xl text-foreground px-4 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] flex flex-col justify-between">
+          <div className="glass-sheet sheet-spring max-w-md mx-auto w-full rounded-3xl p-5 pt-4 space-y-6">
             <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setDisasterMenuOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-xl font-bold hover:bg-secondary"
+                className="btn-press glass-card flex h-10 w-10 items-center justify-center rounded-xl text-xl font-bold"
               >
                 ✕
               </button>
-              <span className="px-3 py-1 rounded-full bg-danger/10 border border-danger/30 text-xs font-bold text-danger uppercase tracking-widest">
-                Disaster Hub
+              <span className="px-3 py-1 rounded-full bg-danger/15 border border-danger/30 text-xs font-bold text-danger uppercase tracking-widest">
+                {t("hub.badge")}
               </span>
             </div>
 
@@ -825,10 +1222,9 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
               <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-danger/20 to-danger/5 border border-danger/30 flex items-center justify-center text-3xl shadow-[0_0_40px_rgba(220,38,38,0.25)]">
                 ⚡
               </div>
-              <h2 className="text-2xl font-black text-foreground">Disaster Monitoring Hub</h2>
+              <h2 className="text-2xl font-black text-foreground">Flood Operations Hub</h2>
               <p className="text-xs text-muted-foreground">
-                Select a live environmental monitoring module to inspect conditions and risk
-                vectors.
+                Open the flood monitoring map, station readings, alerts and safe routes.
               </p>
             </div>
 
@@ -836,44 +1232,30 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
               {[
                 {
                   id: "flood" as const,
-                  title: "Flood & Surge Warning",
-                  subtitle: "Water level clearance & evacuation corridors",
+                  title: "Flood Monitoring & Prediction",
+                  subtitle: "River level, rainfall, AI prediction & evacuation corridors",
                   icon: "🌊",
-                  status: dataset?.telemetry?.flood_risk ?? "Low Risk",
-                },
-                {
-                  id: "earthquake" as const,
-                  title: "Earthquake & Seismic",
-                  subtitle: "Ground displacement & tremor sensors",
-                  icon: "〰️",
-                  status: `Level ${dataset?.telemetry?.earthquake_level ?? 0}`,
-                },
-                {
-                  id: "air-pollution" as const,
-                  title: "Air Pollution & Toxicity",
-                  subtitle: "PM2.5 particulate & hazardous gas index",
-                  icon: "💨",
-                  status: dataset?.telemetry?.air_risk ?? "Good Quality",
+                  status: `${telemetryRisk.criticalEvaluation.sensors.flood.percent}% • ${
+                    dataset?.telemetry?.risk_level ?? t("hub.floodDefaultStatus")
+                  }`,
                 },
               ].map((item) => {
-                const isSelected = selectedDisaster === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSelectedDisaster(item.id)}
-                    className={`w-full p-4 rounded-2xl border text-left transition-all ${
-                      isSelected
-                        ? "border-danger bg-danger/10 shadow-lg shadow-red-500/20"
-                        : "border-border bg-secondary/60 hover:bg-secondary"
-                    }`}
+                    onClick={() => {
+                      setDisasterMenuOpen(false);
+                      setTab("map");
+                    }}
+                    className="w-full p-4 rounded-2xl border text-left transition-all border-border bg-secondary/60 hover:bg-secondary"
                   >
                     <div className="flex items-center gap-3.5">
                       <span className="text-2xl">{item.icon}</span>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <h3 className="font-bold text-sm text-foreground">{item.title}</h3>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-secondary text-safe">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-secondary/80 text-safe shrink-0">
                             {item.status}
                           </span>
                         </div>
@@ -885,25 +1267,24 @@ function EnviroShieldMainApp({ session }: { session: Session }) {
               })}
             </div>
 
-            {selectedDisaster && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDisasterMenuOpen(false);
-                  setTab("map");
-                }}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-danger to-danger/75 text-foreground font-bold text-sm tracking-wider uppercase shadow-xl hover:brightness-110 transition"
-              >
-                Open {selectedDisaster.toUpperCase()} Route Map →
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setDisasterMenuOpen(false);
+                setTab("map");
+              }}
+              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-danger to-danger/75 text-foreground font-bold text-sm tracking-wider uppercase shadow-xl hover:brightness-110 transition"
+            >
+              Open Flood Route Map →
+            </button>
           </div>
 
           <p className="text-center text-[10px] text-muted-foreground/70 uppercase tracking-widest pt-4">
-            EnviroShield AI • A safer planet for tomorrow
+            {t("app.taglineAlt")}
           </p>
         </div>
       )}
+      <OnboardingDialog open={onboardingOpen} onComplete={handleCompleteOnboarding} />
     </main>
   );
 }

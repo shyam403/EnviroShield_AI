@@ -1,0 +1,100 @@
+{
+  "source": "Open-Meteo Historical Weather API, ERA5 model",
+  "url": "https://archive-api.open-meteo.com/v1/archive",
+  "retrieved_at_utc": "2026-12-19T04:42:16.021353+00:00",
+  "start_date": "2019-01-01",
+  "end_date": "2024-12-31",
+  "timezone": "Asia/Kolkata",
+  "files": {
+    "kakinada": {
+      "file": "data/raw/location_weather_era5/kakinada.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.9437385&longitude=82.2350607&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.25,
+      "elevation_m": 6.0,
+      "sha256": "aab162b16c8d09f709dbdfe1b1eee318ed7be94a0106cf68db50a64fbfcf8e30",
+      "days": 2192
+    },
+    "rajamahendravaram": {
+      "file": "data/raw/location_weather_era5/rajamahendravaram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=17.0050454&longitude=81.7804732&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 81.75,
+      "elevation_m": 32.0,
+      "sha256": "663dde020da7819d9584911e40c0ada76f4e9b6ca7d525cf5ba841b2c4b924a7",
+      "days": 2192
+    },
+    "amalapuram": {
+      "file": "data/raw/location_weather_era5/amalapuram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.5777179&longitude=82.0032621&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 16.75,
+      "response_longitude": 82.0,
+      "elevation_m": 9.0,
+      "sha256": "cac72ab09bce2a1ef3b09cdf2ca4882f934d574dbfb4e723eeb2eeeddac0d158",
+      "days": 2192
+    },
+    "ramachandrapuram": {
+      "file": "data/raw/location_weather_era5/ramachandrapuram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.8338968&longitude=82.0311328&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 16.75,
+      "response_longitude": 82.0,
+      "elevation_m": 13.0,
+      "sha256": "33c9dcbb80f6d990d296253257bac205619fbd7215739b526ae07e00c52aa508",
+      "days": 2192
+    },
+    "peddapuram": {
+      "file": "data/raw/location_weather_era5/peddapuram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=17.0756736&longitude=82.1433164&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.25,
+      "elevation_m": 36.0,
+      "sha256": "4c44c2730f8af9c87a78a1607a4f00f4e008f791590e2ae94b6b47d19d21fec7",
+      "days": 2192
+    },
+    "pithapuram": {
+      "file": "data/raw/location_weather_era5/pithapuram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=17.1133426&longitude=82.2543331&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.25,
+      "elevation_m": 21.0,
+      "sha256": "fafba88eb561788c65c91dc19c046522f1beeaed443aa204f4ae162ae72952f2",
+      "days": 2192
+    },
+    "samarlakota": {
+      "file": "data/raw/location_weather_era5/samarlakota.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=17.050885&longitude=82.1710738&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.25,
+      "elevation_m": 19.0,
+      "sha256": "69a867417f6f98f8687ac61cbf280c62491f5ba17a4e7e2019d05fa1e65e0bb7",
+      "days": 2192
+    },
+    "anaparti": {
+      "file": "data/raw/location_weather_era5/anaparti.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.9320943&longitude=81.9558662&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.0,
+      "elevation_m": 16.0,
+      "sha256": "162c59457166774a2a56573f3b817d1e414fe8d34b7109f95314947615b341e4",
+      "days": 2192
+    },
+    "mummidivaram": {
+      "file": "data/raw/location_weather_era5/mummidivaram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.6442012&longitude=82.1078853&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 16.75,
+      "response_longitude": 82.0,
+      "elevation_m": 7.0,
+      "sha256": "a21b78b2d05ad2be1497cac4c4f5bd23d38375376935a9702586edee74b98516",
+      "days": 2192
+    },
+    "rajanagaram": {
+      "file": "data/raw/location_weather_era5/rajanagaram.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=17.0835404&longitude=81.9047936&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "response_latitude": 17.0,
+      "response_longitude": 82.0,
+      "elevation_m": 48.0,
+      "sha256": "bc3bc50246a5e9b6165f5278c52fd125ec0986fbb65485896651c35a9e242f60",
+      "days": 2192
+    }
+  }
+}

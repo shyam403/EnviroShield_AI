@@ -9,41 +9,28 @@ import { fileURLToPath } from "node:url";
 import {
   RISK_SPEC_SHA256,
   RISK_SPEC_VERSION,
-  SENSOR_THRESHOLDS,
-  classifySensorRisk,
+  FLOOD_THRESHOLDS,
+  classifyFloodRisk,
   normalizeRiskLabel,
-  type SensorKey,
+  type FloodSensorKey,
 } from "./risk-thresholds.generated.ts";
 
-interface DescendingSpec {
-  direction: "lower-is-worse";
-  field: string;
-  unit: string;
-  range: readonly [number, number];
-  criticalMax: number | null;
-  highMax: number;
-  mediumMax: number;
-}
-
-interface AscendingSpec {
+interface FloodSpec {
   direction: "higher-is-worse";
   field: string;
   unit: string;
   range: readonly [number, number];
+  criticalMin: number;
   highMin: number;
-  mediumMin: number;
+  moderateMin: number;
+  lowMin: number;
 }
 
 interface RiskSpec {
   version: number;
   levels: string[];
-  sensors: {
-    flood: DescendingSpec;
-    air: DescendingSpec;
-    water: DescendingSpec;
-    earthquake: AscendingSpec;
-  };
-  fixtures: { sensor: SensorKey; value: number; expected: string }[];
+  sensors: { flood: FloodSpec };
+  fixtures: { sensor: FloodSensorKey; value: number; expected: string }[];
   labelFixtures: { input: string; expected: string | null }[];
 }
 
@@ -59,20 +46,19 @@ const backend = createRequire(import.meta.url)(
 ) as {
   RISK_SPEC_VERSION: number;
   RISK_SPEC_SHA256: string;
-  SENSOR_THRESHOLDS: Record<SensorKey, DescendingSpec | AscendingSpec>;
-  classifySensorRisk: (sensor: SensorKey, value: number) => string | null;
+  FLOOD_THRESHOLDS: FloodSpec;
+  classifyFloodRisk: (value: number) => string | null;
   normalizeRiskLabel: (label: string | null) => string | null;
 };
 
 const headerNumber = (name: string): number => {
-  const match = new RegExp(`#define\\s+${name}\\s+(-?\\d+)`).exec(firmwareHeader);
+  const match = new RegExp(`#define\\s+${name}\\s+(-?[0-9.]+)`).exec(firmwareHeader);
   if (!match) throw new Error(`firmware header is missing ${name}`);
   return Number(match[1]);
 };
 
 test("generated artifacts are current with shared/risk_thresholds.json", () => {
   const expectedSha = createHash("sha256").update(rawSpec).digest("hex");
-
   assert.equal(RISK_SPEC_SHA256, expectedSha);
   assert.equal(backend.RISK_SPEC_SHA256, expectedSha);
   assert.ok(
@@ -83,63 +69,46 @@ test("generated artifacts are current with shared/risk_thresholds.json", () => {
   assert.equal(backend.RISK_SPEC_VERSION, spec.version);
 });
 
-test("generated thresholds match the specification", () => {
-  assert.deepEqual(SENSOR_THRESHOLDS, spec.sensors);
-  assert.deepEqual(backend.SENSOR_THRESHOLDS, spec.sensors);
+test("generated thresholds match the flood-only specification", () => {
+  assert.deepEqual(FLOOD_THRESHOLDS, spec.sensors.flood);
+  assert.deepEqual(backend.FLOOD_THRESHOLDS, spec.sensors.flood);
+  assert.deepEqual(Object.keys(spec.sensors), ["flood"]);
+  assert.equal(spec.levels.length, 5);
 });
 
 test("firmware header constants match the specification", () => {
-  assert.equal(headerNumber("RISK_FLOOD_CRITICAL_MAX"), spec.sensors.flood.criticalMax);
-  assert.equal(headerNumber("RISK_FLOOD_HIGH_MAX"), spec.sensors.flood.highMax);
-  assert.equal(headerNumber("RISK_FLOOD_MEDIUM_MAX"), spec.sensors.flood.mediumMax);
-  assert.equal(headerNumber("RISK_AIR_HIGH_MAX"), spec.sensors.air.highMax);
-  assert.equal(headerNumber("RISK_AIR_MEDIUM_MAX"), spec.sensors.air.mediumMax);
-  assert.equal(headerNumber("RISK_WATER_HIGH_MAX"), spec.sensors.water.highMax);
-  assert.equal(headerNumber("RISK_WATER_MEDIUM_MAX"), spec.sensors.water.mediumMax);
-  assert.equal(headerNumber("RISK_EARTHQUAKE_HIGH_MIN"), spec.sensors.earthquake.highMin);
-  assert.equal(headerNumber("RISK_EARTHQUAKE_MEDIUM_MIN"), spec.sensors.earthquake.mediumMin);
-  // Sensors without a critical band use -1 so the firmware helper can skip it.
-  assert.equal(headerNumber("RISK_AIR_CRITICAL_MAX"), -1);
-  assert.equal(headerNumber("RISK_WATER_CRITICAL_MAX"), -1);
+  assert.equal(headerNumber("RISK_FLOOD_CRITICAL_MIN"), spec.sensors.flood.criticalMin);
+  assert.equal(headerNumber("RISK_FLOOD_HIGH_MIN"), spec.sensors.flood.highMin);
+  assert.equal(headerNumber("RISK_FLOOD_MODERATE_MIN"), spec.sensors.flood.moderateMin);
+  assert.equal(headerNumber("RISK_FLOOD_LOW_MIN"), spec.sensors.flood.lowMin);
 });
 
-test("every conformance fixture classifies identically in every tier", () => {
-  assert.ok(spec.fixtures.length >= 36);
-
+test("every flood conformance fixture classifies identically in every tier", () => {
   for (const fixture of spec.fixtures) {
-    const label = `${fixture.sensor}@${fixture.value}`;
-    assert.equal(classifySensorRisk(fixture.sensor, fixture.value), fixture.expected, label);
+    assert.equal(classifyFloodRisk(fixture.value), fixture.expected, `frontend @${fixture.value}`);
     assert.equal(
-      backend.classifySensorRisk(fixture.sensor, fixture.value),
+      backend.classifyFloodRisk(fixture.value),
       fixture.expected,
-      `backend ${label}`,
+      `backend @${fixture.value}`,
     );
   }
 });
 
 test("label fixtures normalise identically in every tier", () => {
   for (const fixture of spec.labelFixtures) {
-    const label = JSON.stringify(fixture.input);
-    assert.equal(normalizeRiskLabel(fixture.input), fixture.expected, label);
-    assert.equal(backend.normalizeRiskLabel(fixture.input), fixture.expected, `backend ${label}`);
+    assert.equal(normalizeRiskLabel(fixture.input), fixture.expected, fixture.input);
+    assert.equal(backend.normalizeRiskLabel(fixture.input), fixture.expected, fixture.input);
   }
 });
 
-test("boundaries are inclusive on the dangerous side and never regress to SAFE", () => {
-  assert.equal(classifySensorRisk("flood", 8), "CRITICAL");
-  assert.equal(classifySensorRisk("flood", 9), "HIGH");
-  assert.equal(classifySensorRisk("flood", 12), "HIGH");
-  assert.equal(classifySensorRisk("flood", 21), "LOW");
-  assert.equal(classifySensorRisk("air", 54), "HIGH");
-  assert.equal(classifySensorRisk("air", 55), "MEDIUM");
-  assert.equal(classifySensorRisk("water", 64), "HIGH");
-  assert.equal(classifySensorRisk("water", 80), "LOW");
-  assert.equal(classifySensorRisk("earthquake", 17), "LOW");
-  assert.equal(classifySensorRisk("earthquake", 18), "MEDIUM");
-  assert.equal(classifySensorRisk("earthquake", 25), "HIGH");
-
-  assert.equal(classifySensorRisk("flood", null), null);
-  assert.equal(classifySensorRisk("flood", Number.NaN), null);
-  assert.equal(normalizeRiskLabel("TOTALLY-UNKNOWN"), "MEDIUM");
+test("flood boundaries use all five risk levels", () => {
+  assert.equal(classifyFloodRisk(2.99), "NORMAL");
+  assert.equal(classifyFloodRisk(3), "LOW");
+  assert.equal(classifyFloodRisk(4.5), "MODERATE");
+  assert.equal(classifyFloodRisk(6), "HIGH");
+  assert.equal(classifyFloodRisk(8), "CRITICAL");
+  assert.equal(classifyFloodRisk(null), null);
+  assert.equal(classifyFloodRisk(Number.NaN), null);
+  assert.equal(normalizeRiskLabel("TOTALLY-UNKNOWN"), "MODERATE");
   assert.equal(normalizeRiskLabel(""), null);
 });

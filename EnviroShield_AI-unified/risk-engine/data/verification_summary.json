@@ -1,0 +1,210 @@
+{
+  "district": "East Godavari, Andhra Pradesh, India",
+  "hazard": "Flood",
+  "data_period": {
+    "start_date": "2019-01-01",
+    "end_date": "2024-12-31"
+  },
+  "weather_point": {
+    "requested_latitude": 16.97,
+    "requested_longitude": 81.74,
+    "response_latitude": 17.0,
+    "response_longitude": 81.75
+  },
+  "river_point": {
+    "requested_latitude": 16.97,
+    "requested_longitude": 81.74,
+    "response_latitude": 16.975006,
+    "response_longitude": 81.725006,
+    "note": "GloFAS grid point nearest to Rajahmundry that carries the Godavari main-channel discharge. Nearby delta grid points (for example 16.925 N, 81.775 E) carry only small distributary flow and were rejected."
+  },
+  "raw_source_files": {
+    "weather": "data/raw/weather_era5_2019_2024.json",
+    "river": "data/raw/river_glofas_2019_2024.json",
+    "weather_sha256": "046b993669d0bfac2b36a03801f04d341c76c2fe55e6ade2f3ed617390ea8a1b",
+    "river_sha256": "17c11b323409f2405b6db82fc755b74eee830f94ee852119b4d56b82298b9aac"
+  },
+  "checks": {
+    "expected_days": 2192,
+    "weather_days": 2192,
+    "river_days": 2192,
+    "weather_dates_complete_and_ordered": true,
+    "river_dates_complete_and_ordered": true,
+    "weather_duplicate_dates": 0,
+    "river_duplicate_dates": 0,
+    "events_in_range": true,
+    "events_overlap": false,
+    "row_count": 2192,
+    "split_counts": {
+      "buffer": 56,
+      "event": 20,
+      "non_event": 2116
+    },
+    "positive_days": 20,
+    "negative_days": 2116,
+    "buffer_days": 56,
+    "buffer_days_each_side": 7,
+    "all_variables_complete": true,
+    "all_values_in_physical_range": true
+  },
+  "variable_checks": {
+    "precipitation_mm": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        0.0,
+        600.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 0.0,
+        "max": 151.4,
+        "mean": 3.9091,
+        "median": 0.2
+      }
+    },
+    "temperature_mean_c": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        5.0,
+        50.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 21.0,
+        "max": 36.6,
+        "mean": 28.4424,
+        "median": 28.5
+      }
+    },
+    "relative_humidity_mean_pct": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        0.0,
+        100.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 41.0,
+        "max": 96.0,
+        "mean": 76.0265,
+        "median": 76.0
+      }
+    },
+    "soil_moisture_0_7m3m3": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        0.0,
+        1.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 0.139,
+        "max": 0.503,
+        "mean": 0.2896,
+        "median": 0.271
+      }
+    },
+    "soil_moisture_7_28m3m3": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        0.0,
+        1.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 0.17,
+        "max": 0.507,
+        "mean": 0.2983,
+        "median": 0.2625
+      }
+    },
+    "river_discharge_m3s": {
+      "missing": 0,
+      "out_of_range": 0,
+      "allowed_range": [
+        0.0,
+        200000.0
+      ],
+      "observed": {
+        "count": 2192,
+        "min": 0.0,
+        "max": 57410.62,
+        "mean": 4571.2151,
+        "median": 739.46
+      }
+    }
+  },
+  "events": [
+    {
+      "event_id": "EAST_GODAVARI_2019_08",
+      "event_type": "Godavari river flood",
+      "start_date": "2019-08-06",
+      "end_date": "2019-08-11",
+      "days": 6,
+      "rain_total_mm": 90.5,
+      "rain_max_day_mm": 46.4,
+      "rain_max_day_date": "2019-08-07",
+      "rain_previous_7_days_mm": 122.2,
+      "river_discharge_peak_m3s": 36390.49,
+      "river_discharge_peak_date": "2019-08-11",
+      "river_discharge_mean_m3s": 32578.97,
+      "source_ids": "CWC_DFS_2019_08_06;GODAVARI_PLAN_2020",
+      "window_basis": "Starts on the CWC report date when Dowlaiswaram was above warning. Ends one day after the recorded 10 August 2019 peak at Dowlaiswaram."
+    },
+    {
+      "event_id": "EAST_GODAVARI_2020_08",
+      "event_type": "Godavari river flood",
+      "start_date": "2020-08-16",
+      "end_date": "2020-08-21",
+      "days": 6,
+      "rain_total_mm": 208.0,
+      "rain_max_day_mm": 136.6,
+      "rain_max_day_date": "2020-08-20",
+      "rain_previous_7_days_mm": 155.0,
+      "river_discharge_peak_m3s": 34434.01,
+      "river_discharge_peak_date": "2020-08-20",
+      "river_discharge_mean_m3s": 28830.28,
+      "source_ids": "CWC_CFCR_2020_08_20",
+      "window_basis": "Five-day window ending on the CWC report date, covering the recorded above-warning gauge reading and the days before it while the flood was receding."
+    },
+    {
+      "event_id": "EAST_GODAVARI_2022_07",
+      "event_type": "Godavari river flood",
+      "start_date": "2022-07-16",
+      "end_date": "2022-07-19",
+      "days": 4,
+      "rain_total_mm": 22.5,
+      "rain_max_day_mm": 10.7,
+      "rain_max_day_date": "2022-07-18",
+      "rain_previous_7_days_mm": 266.5,
+      "river_discharge_peak_m3s": 51403.36,
+      "river_discharge_peak_date": "2022-07-17",
+      "river_discharge_mean_m3s": 48661.56,
+      "source_ids": "NRSC_AP_2022",
+      "window_basis": "Positive window is the exact above-danger period at Dowlaiswaram reported by NRSC: 16 to 19 July 2022."
+    },
+    {
+      "event_id": "EAST_GODAVARI_2024_09",
+      "event_type": "Godavari river flood",
+      "start_date": "2024-09-11",
+      "end_date": "2024-09-14",
+      "days": 4,
+      "rain_total_mm": 0.2,
+      "rain_max_day_mm": 0.1,
+      "rain_max_day_date": "2024-09-11",
+      "rain_previous_7_days_mm": 204.3,
+      "river_discharge_peak_m3s": 25881.14,
+      "river_discharge_peak_date": "2024-09-14",
+      "river_discharge_mean_m3s": 22328.75,
+      "source_ids": "APSDMA_MEMO_2024;APSAC_MAP_2024_09_11",
+      "window_basis": "Starts on the second-warning date at Dowleswaram (11 September 2024) and ends after the maximum discharge and warning withdrawal (14 September 2024)."
+    }
+  ],
+  "output_dataset": "data/east_godavari_daily_2019_2024.csv",
+  "output_dataset_sha256": "f8cf4d915e52b456c1d4c32b83f126a9e0b860aae7be3938479f86a146611373"
+}

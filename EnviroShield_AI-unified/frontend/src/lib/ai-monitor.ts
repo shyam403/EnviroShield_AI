@@ -1,24 +1,30 @@
 import {
-  classifySensorRisk,
+  classifyFloodRisk,
   normalizeRiskLabel,
-  type SensorKey,
+  type SensorRiskLevel,
 } from "./risk-thresholds.generated.ts";
+import {
+  evaluateCriticalPercent,
+  type AlertTier,
+  type CriticalPercentEvaluation,
+} from "./critical-percent.ts";
 
 export type LocalRisk = "none" | "green" | "yellow" | "red";
 export type AIMode = "online" | "offline";
 export type AISeverity = "safe" | "caution" | "high" | "critical";
-export type RiskLevel = "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+export type RiskLevel = SensorRiskLevel;
 
 export type TelemetryRiskInput = {
-  water_distance_cm?: number | null;
+  river_water_level_m?: number | null;
   flood_risk?: string | null;
-  earthquake_level?: number | null;
-  earthquake_risk?: string | null;
-  air_quality?: number | null;
-  air_risk?: string | null;
-  water_quality?: number | null;
-  water_risk?: string | null;
+  risk_level?: string | null;
+  rainfall_intensity_mm_h?: number | null;
+  rainfall_24h_mm?: number | null;
+  water_level_rise_rate_m_h?: number | null;
+  soil_moisture_pct?: number | null;
+  reservoir_level_m?: number | null;
   mode?: string | null;
+  sensor_timestamp?: string | null;
   created_at?: string | null;
 };
 
@@ -28,6 +34,7 @@ export interface TelemetryAlert {
   sensor: string;
   value: string;
   risk: RiskLevel;
+  criticalPercent?: number;
   severity: "info" | "watch" | "warning" | "severe";
   message: string;
   source: string;
@@ -35,7 +42,7 @@ export interface TelemetryAlert {
 }
 
 export interface RiskLabelMismatch {
-  sensor: SensorKey;
+  sensor: "flood";
   /** Risk level the supplied label mapped to. */
   label: RiskLevel;
   /** Risk level derived from the numeric reading, which wins. */
@@ -46,6 +53,9 @@ export interface TelemetryRiskResult {
   overallRisk: RiskLevel;
   isSafe: boolean;
   severity: AISeverity;
+  criticalPercent: number;
+  criticalTier: AlertTier;
+  criticalEvaluation: CriticalPercentEvaluation;
   alerts: TelemetryAlert[];
   reason: string;
   dominantRisk: string | null;
@@ -81,28 +91,13 @@ export interface AIMonitorResult {
   sourceLabel: string;
 }
 
-const RISK_PRIORITY: Record<RiskLevel, number> = {
-  SAFE: 0,
-  LOW: 1,
-  MEDIUM: 2,
-  HIGH: 3,
-  CRITICAL: 4,
-};
-
-/**
- * An absent label stays SAFE (no telemetry at all is a separate, deferred
- * concern). A present but unrecognised label is never reported as SAFE: the
- * shared specification maps it to MEDIUM.
- */
-const normalizeRisk = (value?: string | null): RiskLevel => normalizeRiskLabel(value) ?? "SAFE";
-
 const riskToSeverity = (risk: RiskLevel): AISeverity => {
   switch (risk) {
     case "CRITICAL":
       return "critical";
     case "HIGH":
       return "high";
-    case "MEDIUM":
+    case "MODERATE":
       return "caution";
     default:
       return "safe";
@@ -115,165 +110,71 @@ const parseNumber = (value: number | null | undefined): number | null => {
 };
 
 /**
- * Thresholds live in shared/risk_thresholds.json; this is the generated
- * binding. Flood is a clearance in cm where lower is worse, air/water are
- * purity percentages where lower is worse, earthquake is a rising index.
+ * Flood risk comes from shared/risk_thresholds.json v2 through the generated
+ * binding: river water level in metres, higher is worse, five risk levels.
+ * The thresholds are configurable local operational thresholds, not official
+ * river danger levels.
+ *
+ * Also computes R2's 0-100% criticality score (`criticalPercent`,
+ * `criticalTier`, `criticalEvaluation`) for alert notifications and gauges.
  */
-const deriveRiskFromValue = (field: SensorKey, value: number | null): RiskLevel =>
-  classifySensorRisk(field, value) ?? "SAFE";
-
 export function evaluateOverallRisk(
   telemetry: TelemetryRiskInput | null | undefined,
 ): TelemetryRiskResult {
   const current = telemetry ?? {};
-
   const labelMismatch: RiskLabelMismatch[] = [];
 
-  const resolveSensor = (
-    sensor: SensorKey,
-    rawValue: number | null | undefined,
-    label: string | null | undefined,
-  ): RiskLevel => {
-    const derived = classifySensorRisk(sensor, parseNumber(rawValue));
-    const fromLabel = normalizeRiskLabel(label);
+  const levelM = parseNumber(current.river_water_level_m);
+  const derived = classifyFloodRisk(levelM);
+  const fromLabel = normalizeRiskLabel(current.flood_risk ?? current.risk_level);
+  if (derived && fromLabel && derived !== fromLabel) {
+    labelMismatch.push({ sensor: "flood", label: fromLabel, derived });
+  }
+  const overallRisk: RiskLevel = derived ?? fromLabel ?? "NORMAL";
+  const criticalEvaluation = evaluateCriticalPercent(current);
 
-    if (derived && fromLabel && derived !== fromLabel) {
-      labelMismatch.push({ sensor, label: fromLabel, derived });
-    }
-
-    // Numeric readings are authoritative. A label is only used when the numeric
-    // field is absent, and an unrecognised label resolves to MEDIUM, not SAFE.
-    return derived ?? fromLabel ?? "SAFE";
-  };
-
-  const floodRisk = resolveSensor("flood", current.water_distance_cm, current.flood_risk);
-  const airRisk = resolveSensor("air", current.air_quality, current.air_risk);
-  const waterRisk = resolveSensor("water", current.water_quality, current.water_risk);
-  const earthquakeRisk = resolveSensor(
-    "earthquake",
-    current.earthquake_level,
-    current.earthquake_risk,
-  );
-
-  const riskValues = [floodRisk, airRisk, waterRisk, earthquakeRisk];
-  const overallRisk = riskValues.reduce((highest, candidate) => {
-    if (RISK_PRIORITY[candidate] > RISK_PRIORITY[highest]) return candidate;
-    return highest;
-  }, "SAFE" as RiskLevel);
-
-  const timestamp = current.created_at ?? new Date().toISOString();
+  const timestamp = current.sensor_timestamp ?? current.created_at ?? new Date().toISOString();
   const alerts: TelemetryAlert[] = [];
+  const active = overallRisk === "MODERATE" || overallRisk === "HIGH" || overallRisk === "CRITICAL";
 
-  const pushAlert = (
-    type: string,
-    sensor: string,
-    value: number | string | null,
-    risk: RiskLevel,
-    message: string,
-    source: string,
-  ) => {
-    if (risk === "LOW" || risk === "SAFE") return;
-
+  if (active) {
+    const severity =
+      overallRisk === "CRITICAL" ? "severe" : overallRisk === "HIGH" ? "warning" : "watch";
+    const message =
+      overallRisk === "CRITICAL"
+        ? "River water level is in the critical flood band. Immediate evacuation is recommended."
+        : overallRisk === "HIGH"
+          ? "River water level is in the high flood-risk band. Move to higher ground and follow local advisories."
+          : "River water level is in the moderate flood-watch band. Stay informed and monitor updates.";
     alerts.push({
-      id: `${sensor}-${type}-${timestamp}`,
-      type,
-      sensor,
-      value: value == null ? "--" : String(value),
-      risk,
-      severity: risk === "CRITICAL" ? "severe" : risk === "HIGH" ? "warning" : "watch",
+      id: `flood-river-level-${timestamp}`,
+      type: "Flood",
+      sensor: "river_water_level_m",
+      value: levelM != null ? `${levelM.toFixed(2)} m` : "--",
+      risk: overallRisk,
+      criticalPercent: criticalEvaluation.sensors.flood.percent,
+      severity,
       message,
-      source,
+      source: "telemetry",
       timestamp,
     });
-  };
-
-  const waterDistance = parseNumber(current.water_distance_cm);
-  const airQuality = parseNumber(current.air_quality);
-  const waterQuality = parseNumber(current.water_quality);
-  const earthquakeLevel = parseNumber(current.earthquake_level);
-
-  if (waterDistance != null) {
-    const floodAlertRisk = deriveRiskFromValue("flood", waterDistance);
-    pushAlert(
-      "Flood",
-      "water_distance_cm",
-      `${waterDistance} cm`,
-      floodAlertRisk,
-      floodAlertRisk === "CRITICAL"
-        ? "Water clearance is critically low. Immediate evacuation is recommended."
-        : floodAlertRisk === "HIGH"
-          ? "Floodwater is approaching a high-risk threshold. Move to higher ground."
-          : "Water clearance is elevated and requires monitoring.",
-      "telemetry",
-    );
   }
-
-  if (airQuality != null) {
-    const airAlertRisk = deriveRiskFromValue("air", airQuality);
-    pushAlert(
-      "Air Pollution",
-      "air_quality",
-      `${airQuality}`,
-      airAlertRisk,
-      airAlertRisk === "HIGH" || airAlertRisk === "CRITICAL"
-        ? "Air quality is dangerously poor and may affect breathing."
-        : "Air quality is elevated and requires attention.",
-      "telemetry",
-    );
-  }
-
-  if (waterQuality != null) {
-    const waterAlertRisk = deriveRiskFromValue("water", waterQuality);
-    pushAlert(
-      "Water Pollution",
-      "water_quality",
-      `${waterQuality}`,
-      waterAlertRisk,
-      waterAlertRisk === "HIGH" || waterAlertRisk === "CRITICAL"
-        ? "Water quality is hazardous and not suitable for safe use."
-        : "Water quality is deteriorating and should be monitored.",
-      "telemetry",
-    );
-  }
-
-  if (earthquakeLevel != null) {
-    const earthquakeAlertRisk = deriveRiskFromValue("earthquake", earthquakeLevel);
-    pushAlert(
-      "Earthquake",
-      "earthquake_level",
-      `${earthquakeLevel}%`,
-      earthquakeAlertRisk,
-      earthquakeAlertRisk === "HIGH" || earthquakeAlertRisk === "CRITICAL"
-        ? "Seismic activity is high and may indicate a developing hazard."
-        : "Seismic activity is elevated and should stay under observation.",
-      "telemetry",
-    );
-  }
-
-  const activeAlerts = alerts.filter((alert) => alert.risk !== "LOW" && alert.risk !== "SAFE");
-
-  const dominantRisk = activeAlerts.length
-    ? (activeAlerts.reduce<TelemetryAlert | null>(
-        (highest, candidate) =>
-          !highest || RISK_PRIORITY[candidate.risk] > RISK_PRIORITY[highest.risk]
-            ? candidate
-            : highest,
-        null,
-      )?.risk ?? null)
-    : null;
 
   const reason =
-    overallRisk === "SAFE"
-      ? "No active sensor conditions exceed safe thresholds."
-      : `${overallRisk} risk detected across active telemetry conditions.`;
+    overallRisk === "NORMAL"
+      ? "River water level is below all configured flood thresholds."
+      : `${overallRisk} flood risk based on river water level${levelM != null ? ` (${levelM.toFixed(2)} m)` : ""}.`;
 
   return {
     overallRisk,
-    isSafe: overallRisk === "SAFE" || overallRisk === "LOW",
+    isSafe: overallRisk === "NORMAL" || overallRisk === "LOW",
     severity: riskToSeverity(overallRisk),
-    alerts: activeAlerts,
+    criticalPercent: criticalEvaluation.overallPercent,
+    criticalTier: criticalEvaluation.tier,
+    criticalEvaluation,
+    alerts,
     reason,
-    dominantRisk,
+    dominantRisk: active ? overallRisk : null,
     labelMismatch,
   };
 }

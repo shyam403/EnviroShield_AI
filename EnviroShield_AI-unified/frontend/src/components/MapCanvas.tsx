@@ -9,8 +9,9 @@ import {
   type RoadEdge,
   type Zone,
 } from "@/data/city";
+import type { TelemetryPhase } from "@/lib/cloud-telemetry";
 import type { Route } from "@/lib/routing";
-import type { RoadClosure } from "@/lib/sync";
+import type { RoadClosure, SensorTelemetry } from "@/lib/sync";
 
 const W = 1000;
 const H = 1000;
@@ -51,29 +52,31 @@ const PLACE_GLYPH: Record<Place["kind"], string> = {
 
 export interface HazardLayers {
   flood: boolean;
-  seismic: boolean;
-  air: boolean;
-  water: boolean;
   shelters: boolean;
   closures: boolean;
   sensors: boolean;
 }
 
-/** One registered device with published coordinates and its worst live risk. */
+/** One registered flood station with published coordinates and its live risk. */
 export interface SensorMapMarker {
   id: string;
   name: string;
   lat: number;
   lng: number;
-  level: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+  level: "NORMAL" | "LOW" | "MODERATE" | "HIGH" | "CRITICAL" | null;
   active: boolean;
   /** Simulated devices carry a dashed ring so they never read as installed hardware. */
   simulated: boolean;
+  /** Newest telemetry row for this device, when one exists. */
+  telemetry?: SensorTelemetry | null;
+  /** Freshness phase of the telemetry, shared with the dashboard. */
+  phase?: TelemetryPhase;
 }
 
 const SENSOR_FILL: Record<string, string> = {
+  NORMAL: "var(--safe)",
   LOW: "var(--safe)",
-  MEDIUM: "var(--risk-yellow)",
+  MODERATE: "var(--risk-yellow)",
   HIGH: "var(--danger)",
   CRITICAL: "var(--danger)",
   none: "var(--muted-foreground)",
@@ -88,6 +91,8 @@ export interface MapCanvasHandle {
   reset: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
+  /** Optional: frame every marker (implemented by the street map). */
+  fitMarkers?: () => void;
 }
 
 interface Props {

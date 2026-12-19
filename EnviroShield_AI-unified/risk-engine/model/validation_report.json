@@ -1,0 +1,282 @@
+{
+  "district": "East Godavari, Andhra Pradesh, India",
+  "hazard": "Flood",
+  "seed": 42,
+  "alert_threshold": 0.5,
+  "risk_thresholds": {
+    "low_below": 0.5,
+    "moderate_from": 0.5,
+    "high_from": 0.65,
+    "critical_from": 0.85
+  },
+  "positive_days": 20,
+  "training_rows": 2136,
+  "buffer_days_excluded": 56,
+  "feature_names": [
+    "precipitation_mm",
+    "rain_3d_mm",
+    "rain_7d_mm",
+    "temperature_mean_c",
+    "relative_humidity_mean_pct",
+    "soil_moisture_0_7",
+    "soil_moisture_7_28",
+    "river_discharge_m3s",
+    "river_discharge_change_3d_m3s"
+  ],
+  "protocol": {
+    "leave_one_event_out": "For each event, train on the other events and all non-event days outside event buffers. Test on the held-out event days. Same-year non-event days give the false-positive rate.",
+    "chronological": "Train on 2019-2022 labeled days; test on 2023-2024 labeled days (contains the September 2024 event).",
+    "selection": "Choose the model by higher LOEO hit rate, then lower LOEO false-positive rate, then higher chronological hit rate."
+  },
+  "models": {
+    "logistic_regression": {
+      "leave_one_event_out": {
+        "per_event": [
+          {
+            "event_id": "EAST_GODAVARI_2019_08",
+            "event_start": "2019-08-06",
+            "event_end": "2019-08-11",
+            "positive_days": 6,
+            "hit_days": 6,
+            "hit_rate": 1.0,
+            "event_detected": true,
+            "same_year_negative_days": 345,
+            "same_year_false_positives": 5,
+            "same_year_false_positive_rate": 0.0145,
+            "mean_positive_probability": 0.9708,
+            "mean_negative_probability": 0.0206
+          },
+          {
+            "event_id": "EAST_GODAVARI_2020_08",
+            "event_start": "2020-08-16",
+            "event_end": "2020-08-21",
+            "positive_days": 6,
+            "hit_days": 5,
+            "hit_rate": 0.8333,
+            "event_detected": true,
+            "same_year_negative_days": 346,
+            "same_year_false_positives": 4,
+            "same_year_false_positive_rate": 0.0116,
+            "mean_positive_probability": 0.7406,
+            "mean_negative_probability": 0.0171
+          },
+          {
+            "event_id": "EAST_GODAVARI_2022_07",
+            "event_start": "2022-07-16",
+            "event_end": "2022-07-19",
+            "positive_days": 4,
+            "hit_days": 4,
+            "hit_rate": 1.0,
+            "event_detected": true,
+            "same_year_negative_days": 347,
+            "same_year_false_positives": 13,
+            "same_year_false_positive_rate": 0.0375,
+            "mean_positive_probability": 0.9826,
+            "mean_negative_probability": 0.0448
+          },
+          {
+            "event_id": "EAST_GODAVARI_2024_09",
+            "event_start": "2024-09-11",
+            "event_end": "2024-09-14",
+            "positive_days": 4,
+            "hit_days": 1,
+            "hit_rate": 0.25,
+            "event_detected": true,
+            "same_year_negative_days": 348,
+            "same_year_false_positives": 19,
+            "same_year_false_positive_rate": 0.0546,
+            "mean_positive_probability": 0.4015,
+            "mean_negative_probability": 0.0568
+          }
+        ],
+        "pooled": {
+          "rows": 1406,
+          "positive_days": 20,
+          "negative_days": 1386,
+          "true_positives": 16,
+          "false_negatives": 4,
+          "false_positives": 41,
+          "true_negatives": 1345,
+          "hit_rate": 0.8,
+          "false_positive_rate": 0.0296,
+          "precision": 0.2807,
+          "recall": 0.8,
+          "f1": 0.4156,
+          "roc_auc": 0.9823
+        },
+        "event_hit_rate_mean": 0.7708,
+        "events_detected": 4,
+        "events_total": 4
+      },
+      "chronological_2023_2024": {
+        "train_period": "2019-01-01 to 2022-12-31",
+        "test_period": "2023-01-01 to 2024-12-31",
+        "train_rows": 1419,
+        "test_rows": 717,
+        "per_event": [
+          {
+            "event_id": "EAST_GODAVARI_2024_09",
+            "event_start": "2024-09-11",
+            "event_end": "2024-09-14",
+            "positive_days": 4,
+            "hit_days": 1,
+            "hit_rate": 0.25,
+            "event_detected": true,
+            "same_year_negative_days": 348,
+            "same_year_false_positives": 19,
+            "same_year_false_positive_rate": 0.0546,
+            "mean_positive_probability": 0.3398,
+            "mean_negative_probability": 0.0551
+          }
+        ],
+        "pooled": {
+          "rows": 717,
+          "positive_days": 4,
+          "negative_days": 713,
+          "true_positives": 1,
+          "false_negatives": 3,
+          "false_positives": 29,
+          "true_negatives": 684,
+          "hit_rate": 0.25,
+          "false_positive_rate": 0.0407,
+          "precision": 0.0333,
+          "recall": 0.25,
+          "f1": 0.0588,
+          "roc_auc": 0.9541
+        }
+      }
+    },
+    "random_forest": {
+      "leave_one_event_out": {
+        "per_event": [
+          {
+            "event_id": "EAST_GODAVARI_2019_08",
+            "event_start": "2019-08-06",
+            "event_end": "2019-08-11",
+            "positive_days": 6,
+            "hit_days": 1,
+            "hit_rate": 0.1667,
+            "event_detected": true,
+            "same_year_negative_days": 345,
+            "same_year_false_positives": 0,
+            "same_year_false_positive_rate": 0.0,
+            "mean_positive_probability": 0.3673,
+            "mean_negative_probability": 0.0049
+          },
+          {
+            "event_id": "EAST_GODAVARI_2020_08",
+            "event_start": "2020-08-16",
+            "event_end": "2020-08-21",
+            "positive_days": 6,
+            "hit_days": 0,
+            "hit_rate": 0.0,
+            "event_detected": false,
+            "same_year_negative_days": 346,
+            "same_year_false_positives": 0,
+            "same_year_false_positive_rate": 0.0,
+            "mean_positive_probability": 0.3357,
+            "mean_negative_probability": 0.0038
+          },
+          {
+            "event_id": "EAST_GODAVARI_2022_07",
+            "event_start": "2022-07-16",
+            "event_end": "2022-07-19",
+            "positive_days": 4,
+            "hit_days": 0,
+            "hit_rate": 0.0,
+            "event_detected": false,
+            "same_year_negative_days": 347,
+            "same_year_false_positives": 5,
+            "same_year_false_positive_rate": 0.0144,
+            "mean_positive_probability": 0.1319,
+            "mean_negative_probability": 0.0111
+          },
+          {
+            "event_id": "EAST_GODAVARI_2024_09",
+            "event_start": "2024-09-11",
+            "event_end": "2024-09-14",
+            "positive_days": 4,
+            "hit_days": 0,
+            "hit_rate": 0.0,
+            "event_detected": false,
+            "same_year_negative_days": 348,
+            "same_year_false_positives": 5,
+            "same_year_false_positive_rate": 0.0144,
+            "mean_positive_probability": 0.0906,
+            "mean_negative_probability": 0.0155
+          }
+        ],
+        "pooled": {
+          "rows": 1406,
+          "positive_days": 20,
+          "negative_days": 1386,
+          "true_positives": 1,
+          "false_negatives": 19,
+          "false_positives": 10,
+          "true_negatives": 1376,
+          "hit_rate": 0.05,
+          "false_positive_rate": 0.0072,
+          "precision": 0.0909,
+          "recall": 0.05,
+          "f1": 0.0645,
+          "roc_auc": 0.9847
+        },
+        "event_hit_rate_mean": 0.0417,
+        "events_detected": 1,
+        "events_total": 4
+      },
+      "chronological_2023_2024": {
+        "train_period": "2019-01-01 to 2022-12-31",
+        "test_period": "2023-01-01 to 2024-12-31",
+        "train_rows": 1419,
+        "test_rows": 717,
+        "per_event": [
+          {
+            "event_id": "EAST_GODAVARI_2024_09",
+            "event_start": "2024-09-11",
+            "event_end": "2024-09-14",
+            "positive_days": 4,
+            "hit_days": 0,
+            "hit_rate": 0.0,
+            "event_detected": false,
+            "same_year_negative_days": 348,
+            "same_year_false_positives": 5,
+            "same_year_false_positive_rate": 0.0144,
+            "mean_positive_probability": 0.1299,
+            "mean_negative_probability": 0.0174
+          }
+        ],
+        "pooled": {
+          "rows": 717,
+          "positive_days": 4,
+          "negative_days": 713,
+          "true_positives": 0,
+          "false_negatives": 4,
+          "false_positives": 10,
+          "true_negatives": 703,
+          "hit_rate": 0.0,
+          "false_positive_rate": 0.014,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "roc_auc": 0.9618
+        }
+      }
+    }
+  },
+  "selected_model": "logistic_regression",
+  "selected_validation": {
+    "loeo_hit_rate": 0.8,
+    "loeo_false_positive_rate": 0.0296,
+    "loeo_events_detected": "4/4",
+    "chronological_hit_rate": 0.25,
+    "chronological_false_positive_rate": 0.0407,
+    "chronological_roc_auc": 0.9541
+  },
+  "caveats": [
+    "Only four official East Godavari flood events (20 event days) were available in 2019-2024. Metrics have wide uncertainty.",
+    "The 0.5 alert threshold is fixed before validation and is not tuned on test events.",
+    "Risk probabilities use balanced class weights during training. They are risk scores for triage, not calibrated long-run flood frequencies.",
+    "Rainfall and discharge are grid reanalysis values, not local gauge measurements. GloFAS timing can differ from the Dowlaiswaram gauge by a few days."
+  ]
+}

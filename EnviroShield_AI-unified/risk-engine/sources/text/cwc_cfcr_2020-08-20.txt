@@ -1,0 +1,704 @@
+
+===== PAGE 1 =====
+FLOOD SITUATION SUMMARY
+  PART - I: LEVEL FORECAST
+S.No. Flood Situations Numbers of Forecasting Sites
+A   Extreme Flood Situation:   (Site (s) where the previous Highest Flood Level (HFL) is exceeded or equalled)
+  Severe Flood Situation:
+B   (Site (s) where water level is touching or exceeding the Danger Level but below Highest Flood Level (HFL))
+  Above Normal Flood Situation:
+  (Site (s) where water level is touching or exceeding the Warning Level but below Danger Level)C
+Total number of sites above Warning Level ( A+B+C)
+0
+29
+30
+59
+  PART - II: INFLOW FORECAST
+ (Where Inflows are equal or exceed the specified Threshold Limit for a particular reservoir / barrage)
+  Number of sites for which inflow forecasts issued:
+41
+20/08/2020
+Central Water Commission Date:
+ Bulletin No: 112
+Name:
+Designation:
+Duty Officer
+Central Flood Control Room
+Government of India
+Central Water Commision
+Flood Forecast Monitoring Directorate
+Central Flood Control Room
+  Tele fax: 2610 6523
+  E-Mail: fmdte@nic.in
+West Block 2, Ground Floor
+Wing No 7, R.K. Puram Sector -1,
+New Delhi-110066
+Page 1 of 13
+  URL FOR FLOOD FORECASTING WEBSITE: http://ffs.tamcnhp.com/ffs/
+  URL FOR THREE DAYS ADVISORY FLOOD FORECAST (AFF): http://120.57.32.251
+===== PAGE 2 =====
+PART-I: DAILY WATER LEVELS AND FORECASTS FOR LEVEL FORECAST SITES
+  A: Extreme Flood Situations :
+  Sites where the previous Highest Flood Level (HFL) is equalled or exceeded
+Date :Central Water Commission
+ 20/08/2020
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+No station is flowing in Extreme Flood Situation
+Page 2 of  13
+===== PAGE 3 =====
+PART-I: DAILY WATER LEVELS AND FORECASTS FOR LEVEL FORECAST SITES
+  B: Severe Flood Situations :
+   (Site (s) where water level is equalled or exceeded Danger Level but below Highest Flood
+Date :Central Water Commission
+ 20/08/2020
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Godavari EAST GODAVARI
+39.24
+38.7
+37.74
+39.7851.3
+Kunavaram Andhra Pradesh 1986-08-16 Rising 14:00 Falling 20/08/2020 21:00:00
+Buridehing DIBRUGARH
+102.11
+101.7
+101.11
+102.17104.16
+Chenimari (Khowang) Assam 2015-09-02 Falling 15:00 Falling 21/08/2020 09:00:00
+Brahmaputra JORHAT
+85.04
+85.6
+84.04
+85.7987.37
+Neamatighat Assam 1991-07-11 Falling 15:00 Falling 21/08/2020 09:00:00
+Dhansiri (South) GOLAGHAT
+77.42
+77.7
+76.42
+77.8180.16
+Numaligarh Assam 2018-08-02 Steady 15:00 Falling 20/08/2020 21:00:00
+Brahmaputra SONITPUR
+65.23
+65.3
+64.23
+65.4966.59
+Tezpur Assam 1988-08-27 Falling 15:00 Falling 21/08/2020 09:00:00
+Kosi KHAGARIA
+33.85
+35.41
+32.85
+35.4636.4
+Baltara Bihar 1987-08-15 Steady 14:00 Falling 20/08/2020 22:00:00
+Bagmati MUZAFFARPUR
+48.68
+49.22
+47.68
+49.2250.01
+Benibad Bihar 2004-07-12 Steady 14:00 Steady 21/08/2020 06:00:00
+Ghagra SIWAN
+60.82
+61.28
+59.82
+61.3661.74
+Darauli Bihar 1998-08-29 Steady 15:00 Falling 21/08/2020 08:00:00
+Bagmati SITAMARHI
+70.1
+70.1
+69.1
+70.2873.0
+Dheng Bridge Bihar 2017-08-13 Falling 14:00 Steady 21/08/2020 06:00:00
+Page 3 of  13
+===== PAGE 4 =====
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Gandak GOPALGANJ
+62.22
+62.82
+61.22
+62.8664.1
+Dumariaghat Bihar 2017-08-17 Falling 14:00 Falling 21/08/2020 06:00:00
+Adhwara DARBHANGA
+46.94
+47.8
+45.94
+47.8849.52
+Ekmighat Bihar 2004-07-12 Falling 14:00 Falling 21/08/2020 06:00:00
+Ganga PATNA
+48.6
+48.73
+47.6
+48.7250.52
+Gandhighat Bihar 2016-08-21 Steady 15:00 Steady 21/08/2020 08:00:00
+Ghagra SIWAN
+57.04
+57.57
+56.04
+57.5658.01
+Gangpur Siswan Bihar 1983-09-18 Falling 15:00 Falling 21/08/2020 04:00:00
+Ganga PATNA
+41.76
+42.03
+40.76
+42.0343.17
+Hathidah Bihar 2016-08-21 Steady 15:00 Steady 21/08/2020 08:00:00
+Bagmati DARBHANGA
+45.72
+46.9
+44.72
+47.048.96
+Hayaghat Bihar 1987-08-14 Falling 14:00 Falling 21/08/2020 06:00:00
+Ganga BHAGALPUR
+31.09
+31.5
+30.09
+31.4132.87
+Kahalgaon (Colgong) Bihar 2003-09-17 Steady 14:00 Rising 21/08/2020 22:00:00
+Burhi Gandak KHAGARIA
+36.58
+37.64
+35.58
+37.5939.22
+Khagaria Bihar 1976-08-16 Steady 14:00 Rising 21/08/2020 06:00:00
+Kosi KATIHAR
+30.0
+30.42
+29.0
+30.4832.1
+Kursela Bihar 1982-09-07 Steady 14:00 Falling 21/08/2020 06:00:00
+Burhi Gandak SAMASTIPUR
+42.63
+44.02
+41.63
+44.0946.35
+Rosera Bihar 1987-08-16 Steady 14:00 Falling 21/08/2020 10:00:00
+Page 4 of  13
+===== PAGE 5 =====
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Bagmati SITAMARHI
+53.73
+54.3
+52.73
+54.2458.15
+Runisaidpur Bihar 2017-08-14 Falling 14:00 Steady 21/08/2020 06:00:00
+Burhi Gandak SAMASTIPUR
+46.02
+46.14
+45.02
+46.1949.38
+Samastipur Bihar 1987-08-15 Steady 14:00 Falling 21/08/2020 02:00:00
+Indravathi BASTAR
+540.8
+543.3
+539.5
+540.911544.68
+Jagdalpur Chhattisgarh 1973-07-09 Rising 15:00 Rising 20/08/2020 21:00:00
+Ganga Sahebganj
+27.25
+28.3
+26.25
+28.2830.91
+Sahibganj Jharkhand 1998-08-20 Steady 14:00 Steady 21/08/2020 06:00:00
+Subarnarekha Baleshwar
+5.5
+6.65
+5.5
+6.76.8
+Mathani Road Bridge Odisha Rising 15:00 Rising 20/08/2020 17:00:00
+Ghagra FAIZABAD
+92.73
+93.5
+91.73
+93.4594.01
+Ayodhya Uttar Pradesh 2009-10-11 Steady 14:00 Rising 21/08/2020 08:00:00
+Ghagra BARABANKI
+106.07
+106.95
+105.07
+106.816107.616
+Elginbridge Uttar Pradesh 2014-08-18 Rising 14:00 Rising 21/08/2020 08:00:00
+Ganga BUDAUN
+162.0
+162.5
+161.0
+162.43162.79
+Kachhlabridge Uttar Pradesh 2010-09-24 Falling 14:00 Rising 21/08/2020 08:00:00
+Ghagra BALLIA
+64.01
+65.05
+63.01
+65.0966.0
+Turtipar Uttar Pradesh 1998-08-28 Steady 14:00 Falling 21/08/2020 08:00:00
+Ganga MURSHIDABAD
+22.25
+22.91
+21.25
+22.8125.14
+Farakka(FF) West Bengal 1998-09-07 Steady 15:00 Steady 21/08/2020 20:00:00
+Page 5 of  13
+===== PAGE 6 =====
+PART-I: DAILY WATER LEVELS AND FORECASTS FOR LEVEL FORECAST SITES
+  C: Above Normal Flood Situations :
+  Site (s) where water level is equalled or exceeded Warning Level but Less than Danger
+Date :Central Water Commission
+ 20/08/2020
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Godavari EAST GODAVARI
+16.08
+14.82
+14.25
+15.1518.36
+Dowlaiswaram(State
+Gov. Site) Andhra Pradesh 1986-08-16 Falling 14:00 Falling 20/08/2020 21:00:00
+Tungabhadra KURNOOL
+312.0310.0
+310.3318.77
+Mantralayam Andhra Pradesh 2009-10-02 Falling 14:00
+Siang EAST SIANG
+153.96152.96
+153.1157.54
+Passighat Arunachal Pradesh 2000-06-11 Falling 15:00
+Beki BARPETA
+45.1
+44.42
+44.1
+44.4946.2
+Beki Road bridge Assam 2000-08-04 Steady 15:00 Falling 20/08/2020 18:00:00
+Brahmaputra DHUBRI
+28.62
+28.59
+27.62
+28.5930.37
+Dhubri Assam 2019-07-17 Steady 15:00 Steady 20/08/2020 21:00:00
+Brahmaputra GOALPARA
+36.27
+35.8
+35.27
+35.7237.43
+Goalpara Assam 1954-07-31 Steady 15:00 Rising 21/08/2020 06:00:00
+Sankosh DHUBRI
+29.94
+28.94
+28.94
+28.9730.95
+Golokganj Assam 2007-09-08 Steady 14:00 Falling 20/08/2020 18:00:00
+Brahmaputra KAMRUP
+49.68
+49.1
+48.68
+48.9951.46
+Guwahati(D.C.Court) Assam 2004-07-21 Rising 15:00 Rising 21/08/2020 06:00:00
+Jiabharali SONITPUR
+77.076.0
+76.978.5
+NT Road Crossing Jia-
+Bharali Assam 2007-07-26 Steady 15:00
+Page 6 of  13
+===== PAGE 7 =====
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Desang SIBSAGAR
+94.46
+94.1
+93.46
+94.3996.49
+Nanglamoraghat Assam 1998-09-06 Falling 15:00 Falling 21/08/2020 00:00:00
+Pagladiya NALBARI
+52.75
+51.95
+51.75
+52.055.45
+Pagladiya N T Road
+Crossing Assam 2004-07-08 Rising 15:00 Steady 21/08/2020 02:00:00
+Dikhow SIBSAGAR
+92.491.4
+91.5394.23
+Sivasagar Assam 2018-08-01 Falling 15:00
+Kosi SUPAUL
+47.75
+46.83
+46.75
+46.8649.24
+Basua Bihar 2017-08-13 Steady 14:00 Falling 20/08/2020 22:00:00
+Ganga BHAGALPUR
+33.68
+33.33
+32.68
+33.3134.72
+Bhagalpur Bihar 2016-08-26 Steady 14:00 Steady 21/08/2020 16:00:00
+Ganga PATNA
+50.45
+49.84
+49.45
+49.8452.52
+Dighaghat Bihar 1975-08-23 Steady 15:00 Steady 21/08/2020 08:00:00
+Kamla MADHUBANI
+67.75
+67.4
+66.75
+67.3571.35
+Jainagar Bihar Rising 14:00 Falling 20/08/2020 16:00:00
+Burhi Gandak PURBA CHAMPARAN
+63.2
+62.05
+62.2
+62.2167.09
+Lalbegiaghat Bihar 1975-07-30 Falling 14:00 Falling 21/08/2020 06:00:00
+Sone PATNA
+52.0
+51.31
+51.0
+51.3153.79
+Maner Bihar 1976-09-10 Steady 15:00 Steady 21/08/2020 08:00:00
+Ganga MUNGER
+39.33
+38.66
+38.33
+38.5640.99
+Munger Bihar 1976-09-19 Steady 14:00 Rising 21/08/2020 08:00:00
+Page 7 of  13
+===== PAGE 8 =====
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Gandak MUZAFFARPUR
+54.41
+53.93
+53.41
+54.0355.41
+Rewaghat Bihar 1986-09-17 Falling 15:00 Falling 21/08/2020 04:00:00
+Burhi Gandak MUZAFFARPUR
+52.53
+52.16
+51.53
+52.2554.29
+Sikandarpur
+(Muzzafarpur) Bihar 1987-08-15 Steady 14:00 Falling 21/08/2020 06:00:00
+Godavari BHADRADRI
+48.77
+47.24
+45.72
+47.57655.66
+Bhadrachalam Telangana 1986-08-16 Rising 15:00 Rising 20/08/2020 21:00:00
+Godavari BHADRADRI
+55.053.0
+53.7360.25
+Dummugudem Telangana 1986-08-16 Rising 15:00
+Godavari MULUGU
+75.82
+74.49
+73.32
+73.76577.66
+Eturunagaram Telangana 1990-08-24 Rising 15:00 Rising 20/08/2020 21:00:00
+Ganga KANPUR DEHAT
+124.0
+123.4
+123.0
+123.24124.49
+Ankinghat Uttar Pradesh 2010-09-28 Rising 14:00 Rising 21/08/2020 08:00:00
+Rapti BALRAMPUR
+104.62
+103.95
+103.62
+103.8105.54
+Balrampur Uttar Pradesh 2017-08-15 Falling 14:00 Rising 21/08/2020 08:00:00
+Ganga FARRUKHABAD
+137.6
+137.4
+136.6
+137.44138.14
+Fatehgarh Uttar Pradesh 2010-09-26 Steady 14:00 Falling 21/08/2020 08:00:00
+Ganga GHAZIABAD
+199.33
+198.8
+198.33
+198.76199.9
+Garhmukteshwar Uttar Pradesh 2010-09-23 Rising 14:00 Rising 21/08/2020 08:00:00
+Ganga KANNAUJ
+125.97
+125.1
+124.97
+125.0126.78
+Kannauj Uttar Pradesh 2010-09-27 Steady 14:00 Rising 21/08/2020 08:00:00
+Page 8 of  13
+===== PAGE 9 =====
+River
+-------------------------------
+ Station
+District
+-------------------------------
+State
+Danger
+Level
+(m)
+Warning
+Level
+(m)
+Highest
+flood
+Level (m)
+--------------------
+Date
+Forecasted Level
+---------------------------------
+Trend
+---------------------------------
+Date and Time
+Actual level
+------------------
+Trend
+------------------
+Time
+Gandak KUSHINAGAR
+96.0
+95.12
+95.0
+95.2597.5
+Khadda Uttar Pradesh 2002-07-23 Steady 14:00 Falling 20/08/2020 22:00:00
+Page 9 of  13
+===== PAGE 10 =====
+PART-II:  DAILY  WATER  LEVELS  AND  INFLOW FORECASTS FOR  INFLOW  FORECASTING  SITES (RESERVOIRS)
+  2A: Reservoirs / Barrage Inflow Forecast:
+  Reservoir/Barrage receiving Inflow more than the Threshold limit
+Date:Central Water Commission
+ 20/08/2020
+Name of River Flood Forecasting Site District State
+Trend
+Forecast
+Date and TimeLevel (m) TrendTime Average Inflow (Cumec)
+Actual Level
+FRL (m) MWL (m)
+Krishna GUNTUR Rising 20/08/2020 18:00:00DR KLRS Pulichintala Andhra Pradesh 46.159 Rising 750.053.34 10:00
+Godavari WEST GODAVARI Falling 20/08/2020 20:00:00Indirasagar Project Andhra Pradesh 24.837 Falling 33000.008:00
+Lower Krishna KRISHNA Falling 20/08/2020 18:00:00Prakasam Barrage Andhra Pradesh 17.39 Steady 1300.017.37 14:0018.3
+Krishna KURNOOL Rising 20/08/2020 18:00:00Srisailam Reservoir Andhra Pradesh 269.352 Rising 11600.0269.75 13:00269.75
+Tungabhadra KURNOOL Rising 20/08/2020 18:00:00Sunkesula Barrage Andhra Pradesh 290.2 Falling 2900.0292.0 14:00
+Hasdeo KORBA Falling 21/08/2020 09:00:00BANGODAM RESERVOIR Chhattisgarh 358.09 Falling 710.0359.66 08:00363.08
+Tapi Surat Steady 20/08/2020 16:00:00Ukai Reservoir Gujarat 101.754 Falling 3356.0105.156 12:00105.539
+Dulang PASHCHIMI Rising 20/08/2020 20:00:00Galudih Barrage Jharkhand 91.7 Steady 650.094.5 08:00101.25
+Damodar DHANBAD Falling 21/08/2020 06:00:00Panchet Dam Jharkhand 124.56 Steady 231.0132.59 12:00132.59
+Damodar BOKARO Falling 21/08/2020 06:00:00Tenughat Reservoir Jharkhand 257.83 Steady 162.0268.834 09:00268.83
+Krishna Bijapur Rising 21/08/2020 08:00:00Almatti Reservoir Karnataka 518.0 Steady 7300.0519.6 14:00519.6
+Bhadra Chikmagalur Steady 21/08/2020 12:00:00Bhadra Reservoir Karnataka 656.158 Rising 180.0657.75 08:00657.75
+Harangi Kodagu Steady 21/08/2020 12:00:00Harangi Reservoir Karnataka 871.143 Rising 50.0871.42 08:00
+Hemavathi Hassan Steady 21/08/2020 12:00:00Hemavathy Reservoir Karnataka 890.434 Rising 180.0890.63 08:00
+Ghatprabha Belgaum Steady 21/08/2020 12:00:00Hidkal Reservoir Karnataka 662.202 Falling 650.0662.94 08:00662.94
+Krishna Bijapur Rising 21/08/2020 08:00:00Hipparagi Barrage Karnataka 524.9 Steady 6600.0531.4 08:00531.4
+Page 9 of 13
+===== PAGE 11 =====
+Name of River Flood Forecasting Site District State
+Trend
+Forecast
+Date and TimeLevel (m) TrendTime Average Inflow (Cumec)
+Actual Level
+FRL (m) MWL (m)
+Kabini Mysore Steady 21/08/2020 12:00:00Kabini Reservoir Karnataka 696.13 Rising 130.0696.16 08:00
+Cauvery Mandya Falling 21/08/2020 12:00:00Krishnarajasagar Karnataka 752.191 Falling 370.0752.49 08:00
+Malaprabha Belgaum Steady 21/08/2020 12:00:00Malaprabha Dam Karnataka 633.009 Falling 150.0633.83 08:00633.83
+Krishna Bijapur Steady 20/08/2020 20:00:00Narayanapura Reservoir Karnataka 489.87 Steady 7600.0492.25 14:00492.25
+- Gadag Falling 20/08/2020 20:00:00Singatalur Barrage Karnataka 506.6 Steady 1300.0507.0 08:00
+Tungabhadra Bellary Falling 20/08/2020 20:00:00Tungabhadra Dam Karnataka 497.507 Steady 1700.0497.74 14:00497.74
+Tunga Shimoga Steady 21/08/2020 12:00:00Upper Tunga Prject Karnataka 588.24 Steady 500.0588.24 08:00588.24
+Sone HARDA Rising 21/08/2020 08:00:00Bansagar Dam Madhya Pradesh 341.02 Falling 2139.0341.64 08:00342.934
+Narmada EAST NIMAR Rising 21/08/2020 08:30:00Indira Sagar (NHDC) Madhya Pradesh 255.12 Rising 4000.0262.13 10:00263.35
+Narmada EAST NIMAR Rising 21/08/2020 08:30:00Omkareshwar (Nhpc) Madhya Pradesh 194.13 Steady 1600.0196.6 11:00199.62
+Betwa ASHOK NAGAR Steady 21/08/2020 12:00:00RAJGHAT DAM Madhya Pradesh 369.35 Steady 2174.0371.0 13:00373.07
+Narmada JABALPUR Falling 21/08/2020 08:30:00Rani Avanti Bai Sagar Madhya Pradesh 421.4 Falling 4000.0422.76 13:00425.7
+Mahanadi SAMBALPUR Falling 21/08/2020 09:00:00Hirakud Reservoir Odisha 188.03 Rising 7400.0192.02 12:00
+Cauvery Thanjavur Steady 21/08/2020 10:00:00Grand Anicut Tamil Nadu 59.208 Steady 380.059.21 08:0059.21
+Cauvery Salem Falling 21/08/2020 10:00:00Mettur Reservoir Tamil Nadu 275.675 Rising 700.0240.79 08:00244.14
+Cauvery Tiruchirappalli Steady 21/08/2020 10:00:00UPPER ANICUT Tamil Nadu 74.1 Steady 400.074.4 08:0076.55
+Godavari BHUPALPALLY Steady 21/08/2020 06:00:00LAXMI BARRAGE Telangana 95.9 Rising 14000.0100.0 06:00
+Krishna MAHBUBNAGAR Rising 20/08/2020 18:00:00P.D. Jurala Telangana 318.19 Falling 10500.0318.52 14:00
+Godavari NIRMAL Steady 21/08/2020 08:00:00Sriram Sagar Reservoir Telangana 330.799 Rising 2100.0332.54 14:00333.15
+Ghagra BAHRAICH Falling 21/08/2020 08:00:00Katerniaghat Barrage Uttar Pradesh 135.8 Steady 4700.0138.0 12:00
+Betwa LALITPUR Steady 21/08/2020 12:00:00Matatila Reservoir Uttar Pradesh 307.85 Steady 2174.0308.46 12:00310.04
+Ganga BULANDSHAHR Rising 21/08/2020 08:00:00NARORA Barrage Uttar Pradesh 179.07 Steady 5239.214:00
+Page 10 of 13
+===== PAGE 12 =====
+Name of River Flood Forecasting Site District State
+Trend
+Forecast
+Date and TimeLevel (m) TrendTime Average Inflow (Cumec)
+Actual Level
+FRL (m) MWL (m)
+Damodar BARDDHAMAN Falling 21/08/2020 06:00:00Durgapur Barrage West Bengal 64.46 Steady 428.064.465 12:00
+Kangsabati MEDINIPUR Falling 21/08/2020 06:00:00Kangsabati Reservoir West Bengal 131.2 Steady 370.0134.11 15:00
+Mayurakshi BIRBHUM Falling 13/08/20200 06:00:00Tilpara  Mihirlal Barrage West Bengal 61.97 Rising 145.062.79 12:00
+Page 11 of 13

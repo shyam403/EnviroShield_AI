@@ -1,0 +1,60 @@
+{
+  "district": "Undivided East Godavari study area (pre-2022 reorganisation), Andhra Pradesh, India",
+  "purpose": "Short verified impact facts extracted from the downloaded official reports. These facts are used as context, not as extra training labels.",
+  "district_reorganisation_note": "Andhra Pradesh reorganised districts in 2022. Kakinada, East Godavari and Dr B R Ambedkar Konaseema are among the successor districts of the undivided East Godavari area. The 2024 APSDMA memorandum reports these districts separately.",
+  "event_impacts": [
+    {
+      "event_id": "EAST_GODAVARI_2019_08",
+      "headline": "87 villages affected in East Godavari",
+      "facts": [
+        "The 2020 Godavari Flood Contingency Plan records about 87 affected villages in East Godavari district during the 2019 floods.",
+        "The plan records the 2019 peak at S.A.C. Barrage, Dowlaiswaram on 10 August 2019 at 15.60 m over the sill (+15.42 m) with a discharge of 15,61,404 cusecs.",
+        "The plan lists Alcot Gardens, Rajahmundry (K.M. 4.000 to 5.000) and Ramachandrapuram (K.M. 37.000 to 38.000) as vulnerable points on the Akhanda Godavari Left Flood Bank."
+      ],
+      "source_ids": ["CWC_DFS_2019_08_06", "GODAVARI_PLAN_2020"],
+      "pages": "Plan PDF pp. 22, 47, 63"
+    },
+    {
+      "event_id": "EAST_GODAVARI_2020_08",
+      "headline": "Godavari above warning level at Dowlaiswaram",
+      "facts": [
+        "CWC's report on 20 August 2020 lists the Godavari at Dowlaiswaram, East Godavari at 15.15 m at 21:00, above the 14.25 m warning level and below the 16.08 m danger level, with a falling trend.",
+        "The 2020 Godavari Flood Contingency Plan was prepared before the August 2020 flood; it lists flood-response divisions in Rajamahendravaram, Kakinada, Amalapuram, Ramachandrapuram, Peddapuram and Mummidivaram."
+      ],
+      "source_ids": ["CWC_CFCR_2020_08_20", "GODAVARI_PLAN_2020"],
+      "pages": "CWC report PDF p. 6 (printed p. 3); Plan PDF pp. 32-33"
+    },
+    {
+      "event_id": "EAST_GODAVARI_2022_07",
+      "headline": "41,485 ha riverine inundation in East Godavari",
+      "facts": [
+        "NRSC's 6 August 2022 report says the CWC water level at Dowlaiswaram was above the 16.08 m danger level from 16 July 2022, reached 17.29 m and stayed above danger until 19 July 2022.",
+        "The report records 41,485 ha of riverine flood inundation in East Godavari district, within a total of 174,923 ha including rain inundation.",
+        "The direct NRSC PDF URL returned HTTP 404 on 19 December 2026. The quoted excerpt is stored in sources/text/nrsc_ap_2022_excerpt.txt with its URL and retrieval date."
+      ],
+      "source_ids": ["NRSC_AP_2022"],
+      "pages": "NRSC report pp. 13, 20"
+    },
+    {
+      "event_id": "EAST_GODAVARI_2024_09",
+      "headline": "September 2024 Godavari and Yeleru floods",
+      "facts": [
+        "APSDMA's memorandum records a second flood warning at Dowleswaram on 11 September 2024 at 05:00, maximum discharge of 15,33,339 cusecs on 12 September 2024 and withdrawal of warnings on 13 September 2024.",
+        "APSDMA reports 16 affected mandals, 45 villages, 4 towns and 27,740 affected people in Kakinada district; 16 mandals, 61 villages, 2 towns and 1,568 people in East Godavari district; and 15 mandals, 26 villages and 108,990 people in Dr B R Ambedkar Konaseema district.",
+        "APSDMA states that Yeleru Reservoir inflows caused 79 major and 110 minor breaches to the Yeleru irrigation channel system and the Pithapuram Branch Canal, flooding fields and causing prolonged waterlogging.",
+        "The memorandum reports 294 relief camps opened across the affected districts and 1,715 medical camps organised."
+      ],
+      "source_ids": ["APSDMA_MEMO_2024", "APSAC_MAP_2024_09_11"],
+      "pages": "APSDMA memorandum PDF pp. 26, 54, 64; APSAC map 2024/FL/AP/19/11092024"
+    }
+  ],
+  "cyclone_and_extreme_weather": [
+    "APSDMA's 2024 memorandum states that coastal districts including Kakinada and Dr B R Ambedkar Konaseema are vulnerable to cyclones, and that Andhra Pradesh faces at least one cyclone per year on average, mostly during October and November.",
+    "The same memorandum lists the 1977 Diviseema cyclone and the 2014 Hudhud cyclone as major state disaster history. These are state-level historical references, not East Godavari town-level flood labels.",
+    "APSDMA states that East Godavari, Kakinada, Konaseema and Eluru are vulnerable to Godavari floods. This is a state hazard-vulnerability statement, not a town-level probability."
+  ],
+  "relief_and_emergency_contacts": [
+    "The 2020 Godavari Flood Contingency Plan lists the District Collector, East Godavari at Kakinada as the district flood response head.",
+    "For current emergencies, use the Government of Andhra Pradesh / national helplines: 112 (emergency), 1077 (district emergency operations centre) and 108 (ambulance). Confirm local shelter availability before travel."
+  ]
+}

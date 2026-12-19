@@ -4,17 +4,18 @@ import {
   ChevronDown,
   ChevronUp,
   Crosshair,
-  Droplet,
   Droplets,
+  Globe,
   Info,
   Layers,
   Locate,
+  Map as MapIcon,
+  Maximize2,
   Minus,
   Plus,
   Route as RouteIcon,
   Search,
   ShieldCheck,
-  Wind,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -24,11 +25,10 @@ import MapCanvas, {
   type MapCanvasHandle,
   type MapStyle,
 } from "@/components/MapCanvas";
+import StreetMap from "@/components/StreetMap";
 import {
   BASE_ZONES,
   CITY,
-  CITY_NAME,
-  PLACE_LABELS,
   distanceM,
   isInsideOfflineMap,
   riskAt,
@@ -36,6 +36,13 @@ import {
   type Zone,
 } from "@/data/city";
 import type { TelemetryPhase } from "@/lib/cloud-telemetry";
+import { useI18n } from "@/lib/i18n";
+import {
+  formatLocalizedAge,
+  localizePhaseShort,
+  localizePlaceKind,
+  localizeRiskLevel,
+} from "@/lib/i18n-core";
 import {
   DemoLocationNote,
   DeviceTypeBadge,
@@ -58,7 +65,6 @@ import {
   ruleEngine,
   searchPlaces,
 } from "@/lib/intelligence";
-import { formatAge } from "@/lib/local-cache";
 import {
   buildGraph,
   findSafeRoutes,
@@ -90,25 +96,32 @@ type Selection =
 
 type SheetTab = "places" | "search" | "route" | "sensor" | "details";
 
-const QUICK_SEARCHES = ["Shelter", "Hospital", "Police", "Relief", "Safe zone", "Higher ground"];
+const QUICK_SEARCH_ITEMS = [
+  { query: "shelter", labelKey: "map.quick.shelter" as const },
+  { query: "hospital", labelKey: "map.quick.hospital" as const },
+  { query: "police", labelKey: "map.quick.police" as const },
+  { query: "relief", labelKey: "map.quick.relief" as const },
+  { query: "safe zone", labelKey: "map.quick.safeZone" as const },
+  { query: "higher ground", labelKey: "map.quick.higherGround" as const },
+];
 
 const DEFAULT_LAYERS: HazardLayers = {
   flood: true,
-  seismic: true,
-  air: true,
-  water: true,
   shelters: true,
   closures: true,
   sensors: true,
 };
 
 /** Why a registered device has no marker, or null when it is mapped. */
-function deviceUnmappedReason(device: SensorDevice): string | null {
-  if (device.latitude == null || device.longitude == null) return "No coordinates published";
+function deviceUnmappedReason(
+  device: SensorDevice,
+  t: ReturnType<typeof useI18n>["t"],
+): string | null {
+  if (device.latitude == null || device.longitude == null) return t("map.sensorUnmapped");
   if (!isInsideOfflineMap({ lat: device.latitude, lng: device.longitude })) {
-    return "Outside the offline map extent";
+    return t("map.sensorOutsideExtent");
   }
-  if (!device.is_active) return "Inactive";
+  if (!device.is_active) return t("common.inactive");
   return null;
 }
 
@@ -120,26 +133,10 @@ const PHASE_DOT: Record<TelemetryPhase, string> = {
   waiting: "bg-muted-foreground",
 };
 
-const PHASE_SHORT: Record<TelemetryPhase, string> = {
-  live: "Live",
-  simulation: "Sim",
-  stale: "Stale",
-  offline: "Offline",
-  waiting: "No data",
-};
-
 function scoreTone(score: number) {
   if (score >= 78) return "text-safe";
   if (score >= 50) return "text-warn";
   return "text-danger";
-}
-
-function levelLabel(route: SafeRoute) {
-  return route.level === "safe"
-    ? "Safest available"
-    : route.level === "caution"
-      ? "Use caution"
-      : "Dangerous";
 }
 
 export default function MapScreen({
@@ -152,10 +149,13 @@ export default function MapScreen({
   sensorRegistry,
   deviceTelemetry,
 }: MapScreenProps) {
+  const { t } = useI18n();
   const [mapRef, setMapRef] = useState<MapCanvasHandle | null>(null);
   const [layers, setLayers] = useState<HazardLayers>(DEFAULT_LAYERS);
   const [layersOpen, setLayersOpen] = useState(false);
   const [mapStyle, setMapStyle] = useState<MapStyle>("standard");
+  // Offline SVG map is the default so the app keeps working without internet.
+  const [mapMode, setMapMode] = useState<"offline" | "street">("offline");
   const [manualPin, setManualPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pickMode, setPickMode] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
@@ -167,7 +167,7 @@ export default function MapScreen({
 
   const telemetry: SensorTelemetry | null = dataset?.telemetry ?? null;
   const zones = dataset?.zones.length ? dataset.zones : BASE_ZONES;
-  const closures = dataset?.closures ?? [];
+  const closures = useMemo(() => dataset?.closures ?? [], [dataset]);
   const places = useMemo(() => mergeShelterStatus(CITY.places, dataset?.shelters ?? []), [dataset]);
   const edges = useMemo(
     () => ruleEngine.applyReports(CITY.edges, zones, closures),
@@ -235,14 +235,7 @@ export default function MapScreen({
     if (activeRoute) mapRef?.fitPoints(activeRoute.nodes);
   }, [activeRoute, mapRef]);
 
-  const floodLevel = sensorLevel("flood", telemetry?.water_distance_cm, telemetry?.flood_risk);
-  const seismicLevel = sensorLevel(
-    "earthquake",
-    telemetry?.earthquake_level,
-    telemetry?.earthquake_risk,
-  );
-  const airLevel = sensorLevel("air", telemetry?.air_quality, telemetry?.air_risk);
-  const waterLevel = sensorLevel("water", telemetry?.water_quality, telemetry?.water_risk);
+  const floodLevel = sensorLevel("flood", telemetry?.river_water_level_m, telemetry?.risk_level);
 
   const registeredDevices = sensorRegistry.devices;
 
@@ -293,35 +286,11 @@ export default function MapScreen({
   const hazardRows = [
     {
       key: "flood" as const,
-      label: "Flood risk",
+      label: t("map.layer.flood"),
       Icon: Droplets,
       level: floodLevel,
-      detail: `${zones.length} reported zones`,
+      detail: t("map.layer.floodZonesCount", { count: zones.length }),
       mapped: true,
-    },
-    {
-      key: "seismic" as const,
-      label: "Earthquake / seismic",
-      Icon: Activity,
-      level: seismicLevel,
-      detail: "Single-point reading",
-      mapped: false,
-    },
-    {
-      key: "air" as const,
-      label: "Air quality",
-      Icon: Wind,
-      level: airLevel,
-      detail: "Single-point reading",
-      mapped: false,
-    },
-    {
-      key: "water" as const,
-      label: "Water quality",
-      Icon: Droplet,
-      level: waterLevel,
-      detail: "Single-point reading",
-      mapped: false,
     },
   ];
 
@@ -394,80 +363,111 @@ export default function MapScreen({
             ? (selectedDevice?.display_name ?? selection.deviceId)
             : destination
               ? destination.name
-              : "Shelters & safe routes";
+              : t("map.sheltersSafeRoutes");
 
   const sheetSubtitle =
     selection?.type === "place"
-      ? `${PLACE_LABELS[selection.place.kind]}${
-          selection.place.isOpen === false ? " · closed" : ""
-        }${selectedDistance != null ? ` · ${selectedDistance} m away` : ""}`
+      ? `${localizePlaceKind(selection.place.kind, t)}${
+          selection.place.isOpen === false ? ` · ${t("common.closed").toLowerCase()}` : ""
+        }${selectedDistance != null ? ` · ${selectedDistance} m` : ""}`
       : selection?.type === "zone"
-        ? `${selection.zone.risk === "red" ? "High" : selection.zone.risk === "yellow" ? "Moderate" : "Safer"} flood risk zone`
+        ? t("map.popupZoneSuffix", {
+            risk:
+              selection.zone.risk === "red"
+                ? t("map.popupZoneRiskHigh")
+                : selection.zone.risk === "yellow"
+                  ? t("map.popupZoneRiskMedium")
+                  : t("map.popupZoneRiskLow"),
+          })
         : selection?.type === "closure"
           ? selection.closure.passable
-            ? "Passable on foot"
-            : "Blocked"
+            ? t("alerts.passable")
+            : t("alerts.blocked")
           : selection?.type === "device"
             ? selectedDevice
               ? `${
                   deviceTypeOf(selectedDevice) === "simulated"
-                    ? "Simulated device"
-                    : "Physical device"
-                } · ${deviceUnmappedReason(selectedDevice) ?? "mapped location"}`
-              : "Sensor"
-            : navigationOrigin
-              ? "Tap a shelter, zone or closure for details"
-              : "Set a position to rank safe destinations";
+                    ? t("map.popupSimSensor")
+                    : t("map.popupPhysSensor")
+                } · ${deviceUnmappedReason(selectedDevice, t) ?? t("map.sensorMapped")}`
+              : t("map.tab.sensor")
+            : t("map.sheltersSafeRoutes");
 
   const tabs: { id: SheetTab; label: string }[] = [
-    ...(selection ? [{ id: "details" as const, label: "Details" }] : []),
-    { id: "places", label: "Places" },
-    { id: "search", label: "Search" },
-    { id: "route", label: "Route" },
-    { id: "sensor", label: "Sensor" },
+    ...(selection ? [{ id: "details" as const, label: t("map.tab.details") }] : []),
+    { id: "places", label: t("map.tab.places") },
+    { id: "search", label: t("map.tab.search") },
+    { id: "route", label: t("map.tab.route") },
+    { id: "sensor", label: t("map.tab.sensor") },
   ];
 
   const locationNote = !navigationOrigin
     ? gpsOutsideOfflineMap
-      ? "GPS fix is outside the offline map. Set a position manually to plan a route."
+      ? t("map.gpsOutside")
       : locationState === "denied"
-        ? "Location permission denied. Set a position manually to plan a route."
-        : "Waiting for a location fix. You can set a position manually."
+        ? t("map.gpsDenied")
+        : t("map.gpsWaiting")
     : !livePosition
-      ? "Using your last known position."
+      ? t("map.usingLastKnown")
       : null;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-background sm:flex-row">
       <div className="relative min-h-0 flex-1">
-        <MapCanvas
-          zones={zones}
-          edges={edges}
-          nodeById={CITY.nodeById}
-          buildings={CITY.buildings}
-          places={places}
-          closures={closures}
-          layers={layers}
-          mapStyle={mapStyle}
-          route={activeRoute}
-          alternatives={routes.filter((r) => r.id !== activeRoute?.id)}
-          user={isInsideOfflineMap(navigationOrigin) ? navigationOrigin : null}
-          userStale={!livePosition && Boolean(navigationOrigin)}
-          manualPin={manualPin}
-          pickMode={pickMode}
-          selectedPlaceId={selectionPlace?.id ?? null}
-          selectedZoneId={selection?.type === "zone" ? selection.zone.id : null}
-          selectedClosureId={selection?.type === "closure" ? selection.closure.id : null}
-          sensors={sensorMarkers}
-          selectedSensorId={selection?.type === "device" ? selection.deviceId : null}
-          lowMotion={false}
-          onPickPoint={handlePick}
-          onSelectPlace={selectPlace}
-          onSelectZone={selectZone}
-          onSelectClosure={selectClosure}
-          onSelectSensor={selectSensor}
-          handleRef={setMapRef}
-        />
+        {mapMode === "street" ? (
+          <StreetMap
+            zones={zones}
+            places={places}
+            closures={closures}
+            layers={layers}
+            route={activeRoute}
+            alternatives={routes.filter((r) => r.id !== activeRoute?.id)}
+            user={isInsideOfflineMap(navigationOrigin) ? navigationOrigin : null}
+            userStale={!livePosition && Boolean(navigationOrigin)}
+            manualPin={manualPin}
+            pickMode={pickMode}
+            selectedPlaceId={selectionPlace?.id ?? null}
+            selectedZoneId={selection?.type === "zone" ? selection.zone.id : null}
+            selectedClosureId={selection?.type === "closure" ? selection.closure.id : null}
+            sensors={sensorMarkers}
+            selectedSensorId={selection?.type === "device" ? selection.deviceId : null}
+            onPickPoint={handlePick}
+            onSelectPlace={selectPlace}
+            onSelectZone={selectZone}
+            onSelectClosure={selectClosure}
+            onSelectSensor={selectSensor}
+            handleRef={setMapRef}
+          />
+        ) : (
+          <MapCanvas
+            zones={zones}
+            edges={edges}
+            nodeById={CITY.nodeById}
+            buildings={CITY.buildings}
+            places={places}
+            closures={closures}
+            layers={layers}
+            mapStyle={mapStyle}
+            route={activeRoute}
+            alternatives={routes.filter((r) => r.id !== activeRoute?.id)}
+            user={isInsideOfflineMap(navigationOrigin) ? navigationOrigin : null}
+            userStale={!livePosition && Boolean(navigationOrigin)}
+            manualPin={manualPin}
+            pickMode={pickMode}
+            selectedPlaceId={selectionPlace?.id ?? null}
+            selectedZoneId={selection?.type === "zone" ? selection.zone.id : null}
+            selectedClosureId={selection?.type === "closure" ? selection.closure.id : null}
+            sensors={sensorMarkers}
+            selectedSensorId={selection?.type === "device" ? selection.deviceId : null}
+            lowMotion={false}
+            onPickPoint={handlePick}
+            onSelectPlace={selectPlace}
+            onSelectZone={selectZone}
+            onSelectClosure={selectClosure}
+            onSelectSensor={selectSensor}
+            handleRef={setMapRef}
+          />
+        )}
 
         {/* Top bar: title, live state, layer controls */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 space-y-2 p-2.5">
@@ -475,15 +475,15 @@ export default function MapScreen({
             <div className="pointer-events-auto min-w-0 flex-1 rounded-2xl border border-border bg-card/92 px-3 py-2 shadow-lg backdrop-blur">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                  Disaster map
+                  {t("map.title")}
                 </p>
-                <span className="flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-1.5 py-0.5 text-[10px] font-bold text-foreground/80">
+                <span className="flex shrink-0 items-center gap-1 rounded-full border border-border bg-secondary/70 px-1.5 py-0.5 text-[10px] font-bold text-foreground/80">
                   <span className={`h-1.5 w-1.5 rounded-full ${PHASE_DOT[telemetryPhase]}`} />
-                  {PHASE_SHORT[telemetryPhase]}
+                  {localizePhaseShort(telemetryPhase, telemetry?.source, t)}
                 </span>
               </div>
               <h1 className="mt-0.5 truncate font-display text-base font-black leading-tight text-foreground">
-                {CITY_NAME}
+                {t("map.cityName")}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {originRisk?.zone ? (
@@ -496,20 +496,23 @@ export default function MapScreen({
                           : "border-safe/40 bg-safe/10 text-safe"
                     }`}
                   >
-                    You are in {originRisk.zone.name}
+                    {t("map.inZone", { zone: originRisk.zone.name })}
                   </span>
                 ) : originRisk ? (
                   <span className="rounded-full border border-safe/40 bg-safe/10 px-1.5 py-0.5 text-[10px] font-bold text-safe">
-                    Outside mapped hazard zones
+                    {t("map.outsideZones")}
                   </span>
                 ) : (
                   <span className="text-[10px] font-semibold text-muted-foreground">
-                    No position fix
+                    {t("map.noPositionFix")}
                   </span>
                 )}
                 <span className="text-[10px] font-semibold text-info">
-                  {places.length} destinations · {closures.length} closures · {sensorMarkers.length}{" "}
-                  sensor{sensorMarkers.length === 1 ? "" : "s"}
+                  {t("map.stats", {
+                    places: places.length,
+                    closures: closures.length,
+                    sensors: sensorMarkers.length,
+                  })}
                 </span>
               </div>
             </div>
@@ -526,7 +529,7 @@ export default function MapScreen({
                 }`}
               >
                 <Layers className="h-4 w-4" aria-hidden="true" />
-                Layers
+                {t("map.layers")}
               </button>
               <button
                 type="button"
@@ -535,7 +538,7 @@ export default function MapScreen({
                     mapRef?.focus(navigationOrigin.lat, navigationOrigin.lng, 3.4);
                 }}
                 disabled={!navigationOrigin}
-                aria-label="Recentre on my location"
+                aria-label={t("map.recentre")}
                 className="flex h-9 items-center justify-center rounded-xl border border-border bg-card/92 px-2 text-foreground shadow-lg backdrop-blur transition-colors hover:bg-card disabled:opacity-40"
               >
                 <Locate className="h-4 w-4" aria-hidden="true" />
@@ -543,16 +546,58 @@ export default function MapScreen({
             </div>
           </div>
 
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+            <div
+              role="group"
+              aria-label={t("map.title")}
+              className="inline-flex max-w-full overflow-hidden rounded-xl border border-border bg-card/92 p-0.5 shadow-lg backdrop-blur"
+            >
+              <button
+                type="button"
+                aria-pressed={mapMode === "offline"}
+                onClick={() => setMapMode("offline")}
+                title={t("map.offlineMap")}
+                className={`flex items-center gap-1 rounded-[0.6rem] px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                  mapMode === "offline"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-foreground hover:bg-secondary"
+                }`}
+              >
+                <MapIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("map.offlineMap")}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={mapMode === "street"}
+                onClick={() => setMapMode("street")}
+                title={t("map.streetMap")}
+                className={`flex items-center gap-1 rounded-[0.6rem] px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                  mapMode === "street"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-foreground hover:bg-secondary"
+                }`}
+              >
+                <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("map.streetMap")}</span>
+              </button>
+            </div>
+            {mapMode === "street" && (
+              <span className="rounded-lg border border-border bg-card/92 px-2 py-1 text-[9px] font-semibold text-muted-foreground shadow-lg backdrop-blur">
+                {t("map.tilesNeedInternet")}
+              </span>
+            )}
+          </div>
+
           {layersOpen && (
             <div className="pointer-events-auto max-h-[calc(100dvh-14rem)] overflow-y-auto rounded-2xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur sm:max-w-md">
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Hazard layers
+                  {t("map.hazardLayers")}
                 </p>
                 <button
                   type="button"
                   onClick={() => setLayersOpen(false)}
-                  aria-label="Close layer controls"
+                  aria-label={t("map.closeLayers")}
                   className="rounded-md p-1 text-muted-foreground hover:text-foreground"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -588,15 +633,15 @@ export default function MapScreen({
                             <span
                               className={`rounded border px-1 text-[9px] font-black ${RISK_BADGE[level]}`}
                             >
-                              {level}
+                              {localizeRiskLevel(level, t)}
                             </span>
                           ) : (
                             <span className="rounded border border-border px-1 text-[9px] font-bold text-muted-foreground">
-                              NO DATA
+                              {t("common.noDataCaps")}
                             </span>
                           )}
                           <span className="text-[9px] text-muted-foreground">
-                            {mapped ? detail : "point"}
+                            {mapped ? detail : t("map.layer.pointShort")}
                           </span>
                         </span>
                       </span>
@@ -611,7 +656,7 @@ export default function MapScreen({
                 })}
               </div>
 
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
+              <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   role="switch"
@@ -625,7 +670,8 @@ export default function MapScreen({
                       : "border-border/70 text-muted-foreground"
                   }`}
                 >
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Shelters
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{" "}
+                  <span className="truncate">{t("map.layer.shelters")}</span>
                 </button>
                 <button
                   type="button"
@@ -640,7 +686,8 @@ export default function MapScreen({
                       : "border-border/70 text-muted-foreground"
                   }`}
                 >
-                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Closures
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{" "}
+                  <span className="truncate">{t("map.layer.closures")}</span>
                 </button>
                 <button
                   type="button"
@@ -649,41 +696,43 @@ export default function MapScreen({
                   onClick={() =>
                     setLayers((current) => ({ ...current, sensors: !current.sensors }))
                   }
-                  className={`flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
+                  className={`col-span-2 sm:col-span-1 flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
                     layers.sensors
                       ? "border-border bg-secondary/70 text-foreground"
                       : "border-border/70 text-muted-foreground"
                   }`}
                 >
-                  <Activity className="h-3.5 w-3.5" aria-hidden="true" /> Sensors
+                  <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{" "}
+                  <span className="truncate">{t("map.layer.sensors")}</span>
                 </button>
               </div>
 
-              <div className="mt-2 flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Style
-                </span>
-                {(["standard", "minimal"] as const).map((style) => (
-                  <button
-                    key={style}
-                    type="button"
-                    aria-pressed={mapStyle === style}
-                    onClick={() => setMapStyle(style)}
-                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold capitalize ${
-                      mapStyle === style
-                        ? "border-primary bg-primary/15 text-primary"
-                        : "border-border text-muted-foreground"
-                    }`}
-                  >
-                    {style}
-                  </button>
-                ))}
-              </div>
+              {mapMode === "offline" && (
+                <div className="mt-2 flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {t("map.style")}
+                  </span>
+                  {(["standard", "minimal"] as const).map((style) => (
+                    <button
+                      key={style}
+                      type="button"
+                      aria-pressed={mapStyle === style}
+                      onClick={() => setMapStyle(style)}
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold capitalize ${
+                        mapStyle === style
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border text-muted-foreground"
+                      }`}
+                    >
+                      {style === "standard" ? t("map.style.standard") : t("map.style.minimal")}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <p className="mt-2 border-t border-border pt-2 text-[10px] leading-relaxed text-muted-foreground">
-                Flood zones come from <code>hazard_zones</code>. Sensor telemetry has no published
-                coordinates, so air, water and seismic readings are shown as single-point values —
-                never as mapped areas.
+                {mapMode === "street" ? `${t("map.layersStreetNote")} ` : null}
+                {t("map.layersBaseNote")}
               </p>
             </div>
           )}
@@ -691,12 +740,23 @@ export default function MapScreen({
 
         {/* Right-hand map controls */}
         <div className="absolute bottom-3 right-2.5 z-20 flex flex-col gap-1.5">
+          {mapMode === "street" && (
+            <button
+              type="button"
+              onClick={() => mapRef?.fitMarkers?.()}
+              aria-label={t("map.fitMarkers")}
+              title={t("map.fitMarkers")}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card/92 text-foreground shadow-lg backdrop-blur transition-colors hover:bg-card"
+            >
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPickMode((value) => !value)}
             aria-pressed={pickMode}
-            aria-label="Set position manually"
-            title="Set position on map"
+            aria-label={t("map.setPosition")}
+            title={t("map.setPosition")}
             className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-lg backdrop-blur transition-colors ${
               pickMode
                 ? "border-primary bg-primary text-primary-foreground"
@@ -709,7 +769,7 @@ export default function MapScreen({
             <button
               type="button"
               onClick={() => mapRef?.zoomIn()}
-              aria-label="Zoom in"
+              aria-label={t("map.zoomIn")}
               className="flex h-10 w-10 items-center justify-center text-foreground hover:bg-secondary"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -718,7 +778,7 @@ export default function MapScreen({
             <button
               type="button"
               onClick={() => mapRef?.zoomOut()}
-              aria-label="Zoom out"
+              aria-label={t("map.zoomOut")}
               className="flex h-10 w-10 items-center justify-center text-foreground hover:bg-secondary"
             >
               <Minus className="h-4 w-4" aria-hidden="true" />
@@ -728,37 +788,39 @@ export default function MapScreen({
 
         {/* Legend */}
         <div className="pointer-events-none absolute bottom-3 left-2.5 z-20 hidden rounded-xl border border-border bg-card/92 p-2 text-[10px] text-foreground shadow-lg backdrop-blur sm:block">
-          <p className="mb-1 font-bold uppercase tracking-wider text-muted-foreground">Legend</p>
+          <p className="mb-1 font-bold uppercase tracking-wider text-muted-foreground">
+            {t("map.legend")}
+          </p>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-risk-red" />
-            <span>High risk</span>
+            <span>{t("map.legend.high")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-risk-yellow" />
-            <span>Moderate</span>
+            <span>{t("map.legend.moderate")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-risk-green" />
-            <span>Safer ground</span>
+            <span>{t("map.legend.safer")}</span>
           </div>
           <div className="mt-1 flex items-center gap-1.5 border-t border-border pt-1">
             <span className="h-2 w-2 rotate-45 bg-risk-red" />
-            <span>Closure</span>
+            <span>{t("map.legend.closure")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full border-2 border-muted-foreground" />
-            <span>Physical sensor</span>
+            <span>{t("map.legend.physicalSensor")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full border border-dashed border-info" />
-            <span>Simulated device</span>
+            <span>{t("map.legend.simulatedDevice")}</span>
           </div>
         </div>
 
         {pickMode && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex justify-center">
-            <span className="rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg">
-              Tap the map to place your position
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex justify-center px-3">
+            <span className="rounded-full bg-primary px-3 py-1 text-center text-[11px] font-bold text-primary-foreground shadow-lg">
+              {t("map.pickBanner")}
             </span>
           </div>
         )}
@@ -775,7 +837,7 @@ export default function MapScreen({
               aria-expanded={sheetOpen}
             >
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                {selection ? "Selected" : "Safe navigation"}
+                {selection ? t("map.selected") : t("map.safeNavigation")}
               </p>
               <p className="truncate text-sm font-bold text-foreground">{sheetTitle}</p>
               <p className="truncate text-[11px] text-muted-foreground">{sheetSubtitle}</p>
@@ -787,14 +849,14 @@ export default function MapScreen({
                 onClick={() => startRoute(selectionPlace)}
                 className="flex shrink-0 items-center gap-1 rounded-xl bg-primary px-2.5 py-2 text-[11px] font-black uppercase tracking-wider text-primary-foreground"
               >
-                <RouteIcon className="h-3.5 w-3.5" aria-hidden="true" /> Route
+                <RouteIcon className="h-3.5 w-3.5" aria-hidden="true" /> {t("map.routeButton")}
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setSheetOpen((open) => !open)}
-              aria-label={sheetOpen ? "Collapse details" : "Expand details"}
+              aria-label={sheetOpen ? t("common.close") : t("map.openDetailsPanel")}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-foreground hover:bg-secondary"
             >
               {sheetOpen ? (
@@ -835,57 +897,62 @@ export default function MapScreen({
                         </h3>
                         <p className="text-xs text-muted-foreground">{sheetSubtitle}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={clearSelection}
-                        aria-label="Clear selection"
-                        className="rounded-lg border border-border p-1.5 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={clearSelection}
+                          aria-label={t("common.clear")}
+                          className="rounded-lg border border-border p-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
                     {selection.type === "place" && (
                       <>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                          <Detail label="Type" value={PLACE_LABELS[selection.place.kind]} />
                           <Detail
-                            label="Status"
+                            label={t("map.type")}
+                            value={localizePlaceKind(selection.place.kind, t)}
+                          />
+                          <Detail
+                            label={t("map.status")}
                             value={
                               selection.place.isOpen === false
-                                ? "Closed"
+                                ? t("common.closed")
                                 : selection.place.isOpen === true
-                                  ? "Open"
-                                  : "Not reported"
+                                  ? t("common.open")
+                                  : t("common.notReported")
                             }
                             tone={selection.place.isOpen === false ? "text-danger" : undefined}
                           />
                           <Detail
-                            label="Capacity"
+                            label={t("map.capacity")}
                             value={
                               selection.place.capacity != null
                                 ? `${selection.place.occupancy ?? "—"} / ${selection.place.capacity}`
-                                : "Not reported"
+                                : t("common.notReported")
                             }
                           />
                           <Detail
-                            label="Distance"
-                            value={selectedDistance != null ? `${selectedDistance} m` : "No origin"}
+                            label={t("map.distance")}
+                            value={
+                              selectedDistance != null ? `${selectedDistance} m` : t("map.noOrigin")
+                            }
                           />
                         </div>
 
                         <div className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] leading-relaxed">
-                          <p className="font-bold text-foreground">Data source</p>
+                          <p className="font-bold text-foreground">{t("map.dataSource")}</p>
                           <p className="text-muted-foreground">
                             {selectedShelter
-                              ? `${selectedShelter.source} · cloud shelter record, updated ${formatAge(selectedShelter.updated_at)}`
-                              : selection.place.kind === "safe_zone"
-                                ? "Bundled offline dataset · designated safe zone, not a live report"
-                                : "Bundled offline dataset · illustrative, not a confirmed live record"}
+                              ? `${selectedShelter.source} · ${formatLocalizedAge(selectedShelter.updated_at, t)}`
+                              : t("map.popupDemoPlace")}
                           </p>
                           {selectedShelter?.contact && (
                             <p className="mt-1 text-muted-foreground">
-                              Contact:{" "}
+                              {t("profile.phone")}:{" "}
                               <span className="font-semibold text-foreground">
                                 {selectedShelter.contact}
                               </span>
@@ -899,7 +966,7 @@ export default function MapScreen({
                             onClick={() => startRoute(selection.place)}
                             className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-black uppercase tracking-wider text-primary-foreground"
                           >
-                            Find safe route
+                            {t("map.findSafeRoute")}
                           </button>
                           <button
                             type="button"
@@ -908,13 +975,11 @@ export default function MapScreen({
                             }
                             className="rounded-xl border border-border px-3 py-2.5 text-xs font-bold text-foreground"
                           >
-                            Zoom
+                            {t("map.zoom")}
                           </button>
                         </div>
                         <p className="text-[10px] leading-relaxed text-muted-foreground">
-                          A route is an on-foot estimate over the offline road graph. It avoids
-                          reported closures where possible but is not an official evacuation
-                          guarantee.
+                          {t("map.placeRouteDisclaimer")}
                         </p>
                       </>
                     )}
@@ -923,13 +988,13 @@ export default function MapScreen({
                       <>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                           <Detail
-                            label="Flood risk"
+                            label={t("map.floodRisk")}
                             value={
                               selection.zone.risk === "red"
-                                ? "HIGH"
+                                ? localizeRiskLevel("HIGH", t)
                                 : selection.zone.risk === "yellow"
-                                  ? "MEDIUM"
-                                  : "LOW"
+                                  ? localizeRiskLevel("MODERATE", t)
+                                  : localizeRiskLevel("NORMAL", t)
                             }
                             tone={
                               selection.zone.risk === "red"
@@ -939,19 +1004,22 @@ export default function MapScreen({
                                   : "text-safe"
                             }
                           />
-                          <Detail label="Reported" value={formatAge(selection.zone.reportedAt)} />
+                          <Detail
+                            label={t("map.reported")}
+                            value={formatLocalizedAge(selection.zone.reportedAt, t)}
+                          />
                         </div>
                         <div className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] leading-relaxed">
-                          <p className="font-bold text-foreground">Reported condition</p>
+                          <p className="font-bold text-foreground">{t("map.reportedCondition")}</p>
                           <p className="text-muted-foreground">
-                            {selection.zone.reason || "No reason recorded."}
+                            {selection.zone.reason || t("map.noReasonRecorded")}
                           </p>
                           <p className="mt-1 text-muted-foreground">
-                            Source: {selection.zone.source}
+                            {t("common.source")}: {selection.zone.source}
                           </p>
                         </div>
                         <p className="text-[10px] leading-relaxed text-muted-foreground">
-                          Zone boundaries are the reported polygon, not a modelled flood extent.
+                          {t("map.popupZoneDisclaimer", { source: selection.zone.source })}
                         </p>
                       </>
                     )}
@@ -960,22 +1028,26 @@ export default function MapScreen({
                       <>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                           <Detail
-                            label="Status"
-                            value={selection.closure.passable ? "Passable on foot" : "Blocked"}
+                            label={t("map.status")}
+                            value={
+                              selection.closure.passable
+                                ? t("alerts.passable")
+                                : t("alerts.blocked")
+                            }
                             tone={selection.closure.passable ? "text-warn" : "text-danger"}
                           />
                           <Detail
-                            label="Reported"
-                            value={formatAge(selection.closure.reported_at)}
+                            label={t("map.reported")}
+                            value={formatLocalizedAge(selection.closure.reported_at, t)}
                           />
                         </div>
                         <div className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] leading-relaxed">
-                          <p className="font-bold text-foreground">Reason</p>
+                          <p className="font-bold text-foreground">{t("map.reason")}</p>
                           <p className="text-muted-foreground">
-                            {selection.closure.reason || "No reason recorded."}
+                            {selection.closure.reason || t("map.noReasonRecorded")}
                           </p>
                           <p className="mt-1 text-muted-foreground">
-                            Source: {selection.closure.source}
+                            {t("common.source")}: {selection.closure.source}
                           </p>
                         </div>
                       </>
@@ -992,18 +1064,18 @@ export default function MapScreen({
                                 : "border-border bg-background/40 text-muted-foreground"
                             }`}
                           >
-                            {selectedDevice.is_active ? "Active" : "Inactive"}
+                            {selectedDevice.is_active ? t("common.active") : t("common.inactive")}
                           </span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                          <Detail label="Device ID" value={selectedDevice.device_id} />
+                          <Detail label={t("map.deviceId")} value={selectedDevice.device_id} />
                           <Detail
-                            label="Device type"
+                            label={t("map.deviceType")}
                             value={
                               deviceTypeOf(selectedDevice) === "simulated"
-                                ? "Simulated"
-                                : "Physical"
+                                ? t("map.simulated")
+                                : t("map.physical")
                             }
                             tone={
                               deviceTypeOf(selectedDevice) === "simulated"
@@ -1012,23 +1084,25 @@ export default function MapScreen({
                             }
                           />
                           <Detail
-                            label="Coordinates"
+                            label={t("map.coordinates")}
                             value={
                               selectedDevice.latitude != null && selectedDevice.longitude != null
                                 ? `${selectedDevice.latitude.toFixed(5)}, ${selectedDevice.longitude.toFixed(5)}`
-                                : "Not published"
+                                : t("map.notPublished")
                             }
                           />
                           <Detail
-                            label="Location updated"
-                            value={formatAge(selectedDevice.last_location_at)}
+                            label={t("map.locationUpdated")}
+                            value={formatLocalizedAge(selectedDevice.last_location_at, t)}
                           />
                         </div>
 
                         <div className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] leading-relaxed">
-                          <p className="font-bold text-foreground">Location description</p>
+                          <p className="font-bold text-foreground">
+                            {t("map.locationDescription")}
+                          </p>
                           <p className="text-muted-foreground">
-                            {selectedDevice.location_description || "No description recorded."}
+                            {selectedDevice.location_description || t("map.noDescriptionRecorded")}
                           </p>
                         </div>
 
@@ -1043,10 +1117,11 @@ export default function MapScreen({
                           })}
                         />
 
-                        {deviceUnmappedReason(selectedDevice) ? (
+                        {deviceUnmappedReason(selectedDevice, t) ? (
                           <p className="rounded-xl border border-warn/30 bg-warn/10 p-2 text-[10px] leading-relaxed text-warn">
-                            {deviceUnmappedReason(selectedDevice)} — no marker is drawn for this
-                            device.
+                            {t("map.unmappedNotice", {
+                              reason: deviceUnmappedReason(selectedDevice, t) ?? "",
+                            })}
                           </p>
                         ) : (
                           <button
@@ -1060,15 +1135,12 @@ export default function MapScreen({
                             }
                             className="w-full rounded-xl border border-border py-2 text-[11px] font-bold text-foreground"
                           >
-                            Zoom to device
+                            {t("map.zoomToDevice")}
                           </button>
                         )}
 
                         <p className="text-[10px] leading-relaxed text-muted-foreground">
-                          Coordinates are entered by an owner in Settings → Developer Options. A
-                          device without a published location is never plotted, and the viewer's
-                          phone GPS is never used as a sensor position. EnviroShield currently has
-                          no physical sensors: this marker is a simulation device.
+                          {t("map.deviceOwnerNote")}
                         </p>
                       </>
                     )}
@@ -1091,32 +1163,33 @@ export default function MapScreen({
                       >
                         <div className="min-w-0">
                           <span className="text-[10px] font-black uppercase tracking-wider text-safe">
-                            Quick evacuation
+                            {t("map.quickEvacuation")}
                           </span>
                           <h4 className="truncate text-sm font-bold text-foreground">
                             {nearestSafeZone.name}
                           </h4>
                           <p className="text-[11px] text-muted-foreground">
-                            {PLACE_LABELS[nearestSafeZone.kind]} ·{" "}
-                            {Math.round(distanceM(navigationOrigin, nearestSafeZone))} m straight
-                            line
+                            {localizePlaceKind(nearestSafeZone.kind, t)} ·{" "}
+                            {t("map.mStraightLine", {
+                              m: Math.round(distanceM(navigationOrigin, nearestSafeZone)),
+                            })}
                           </p>
                         </div>
                         <span className="shrink-0 rounded-xl bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground">
-                          Navigate
+                          {t("map.navigate")}
                         </span>
                       </button>
                     )}
 
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                      Recommended destinations
+                      {t("map.recommendedDestinations")}
                     </p>
 
                     {recommendations.length === 0 && (
                       <p className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] text-muted-foreground">
                         {navigationOrigin
-                          ? "No safe destination could be ranked from this position."
-                          : "Waiting for a position before ranking shelters."}
+                          ? t("map.noSafeDestinationRanked")
+                          : t("map.waitingPositionRank")}
                       </p>
                     )}
 
@@ -1132,25 +1205,30 @@ export default function MapScreen({
                             {place.name}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {PLACE_LABELS[place.kind]}
-                            {place.isOpen === false ? " · closed" : ""} ·{" "}
-                            {(route.distanceM / 1000).toFixed(1)} km on foot
+                            {localizePlaceKind(place.kind, t)}
+                            {place.isOpen === false
+                              ? ` · ${t("common.closed").toLowerCase()}`
+                              : ""}{" "}
+                            · {t("map.kmOnFoot", { km: (route.distanceM / 1000).toFixed(1) })}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
                           <span className={`text-base font-bold ${scoreTone(route.safetyScore)}`}>
                             {route.safetyScore}
                           </span>
-                          <p className="text-[9px] text-muted-foreground">Safety</p>
+                          <p className="text-[9px] text-muted-foreground">{t("map.safetyLabel")}</p>
                         </div>
                       </button>
                     ))}
 
                     <p className="text-[10px] leading-relaxed text-muted-foreground">
                       {dataset?.shelters.length
-                        ? `${dataset.shelters.length} shelter records synced from ${dataset.shelters[0]?.source ?? "the cloud"}.`
-                        : "No cloud shelter records synced yet — names and capacity come from the bundled offline dataset."}{" "}
-                      {!online && "Offline: using the last synced hazard data."}
+                        ? t("map.sheltersSyncedNote", {
+                            count: dataset.shelters.length,
+                            source: dataset.shelters[0]?.source ?? t("common.unknown"),
+                          })
+                        : t("map.sheltersOfflineNote")}{" "}
+                      {!online && t("map.sheltersNoNetworkNote")}
                     </p>
                   </div>
                 )}
@@ -1166,15 +1244,15 @@ export default function MapScreen({
                         type="search"
                         value={searchQuery}
                         onChange={(event) => setSearchQuery(event.target.value)}
-                        placeholder="Search hospitals, shelters, police…"
-                        aria-label="Search destinations"
+                        placeholder={t("map.searchPlaceholder")}
+                        aria-label={t("map.searchPlaceholder")}
                         className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery("")}
-                          aria-label="Clear search"
+                          aria-label={t("common.clear")}
                           className="text-muted-foreground hover:text-foreground"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1183,23 +1261,21 @@ export default function MapScreen({
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
-                      {QUICK_SEARCHES.map((chip) => (
+                      {QUICK_SEARCH_ITEMS.map((chip) => (
                         <button
-                          key={chip}
+                          key={chip.query}
                           type="button"
-                          onClick={() => setSearchQuery(chip.toLowerCase())}
+                          onClick={() => setSearchQuery(chip.query)}
                           className="rounded-lg border border-border bg-secondary/50 px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
                         >
-                          {chip}
+                          {t(chip.labelKey)}
                         </button>
                       ))}
                     </div>
 
                     {searchResults.length === 0 ? (
                       <p className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] text-muted-foreground">
-                        {searchQuery.trim()
-                          ? "No matching place in the offline dataset."
-                          : "Type a name, or pick a quick search."}
+                        {searchQuery.trim() ? t("map.noMatchingPlace") : t("map.searchHint")}
                       </p>
                     ) : (
                       searchResults.map((place) => (
@@ -1214,11 +1290,11 @@ export default function MapScreen({
                               {place.name}
                             </span>
                             <span className="block text-[11px] text-muted-foreground">
-                              {PLACE_LABELS[place.kind]}
+                              {localizePlaceKind(place.kind, t)}
                             </span>
                           </span>
                           <span className="shrink-0 text-[11px] font-bold text-primary">
-                            Details →
+                            {t("map.detailsArrow")}
                           </span>
                         </button>
                       ))
@@ -1230,16 +1306,13 @@ export default function MapScreen({
                   <div className="space-y-2.5">
                     {!destination && (
                       <p className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] text-muted-foreground">
-                        Pick a shelter, safe zone or relief point, then tap{" "}
-                        <span className="font-semibold text-foreground">Find safe route</span>.
+                        {t("map.pickPlaceHint")}
                       </p>
                     )}
 
                     {destination && !activeRoute && (
                       <p className="rounded-xl border border-warn/30 bg-warn/10 p-2.5 text-[11px] text-warn">
-                        No route could be computed from your position to {destination.name}. The
-                        offline road graph has no connected path — treat this as unverified and
-                        follow official guidance.
+                        {t("map.routeUnsafe", { name: destination.name })}
                       </p>
                     )}
 
@@ -1249,14 +1322,16 @@ export default function MapScreen({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                                Destination
+                                {t("map.destination")}
                               </p>
                               <h4 className="truncate text-sm font-bold text-foreground">
                                 {destination.name}
                               </h4>
                               <p className="text-[11px] text-muted-foreground">
-                                {(activeRoute.distanceM / 1000).toFixed(2)} km ·{" "}
-                                {activeRoute.walkMinutes} min on foot
+                                {t("map.onFootWalk", {
+                                  km: (activeRoute.distanceM / 1000).toFixed(2),
+                                  mins: activeRoute.walkMinutes,
+                                })}
                               </p>
                             </div>
                             <div className="shrink-0 text-right">
@@ -1266,33 +1341,41 @@ export default function MapScreen({
                                 {activeRoute.safetyScore}
                               </span>
                               <p className="text-[10px] text-muted-foreground">
-                                {levelLabel(activeRoute)}
+                                {activeRoute.level === "safe"
+                                  ? t("map.routeSafestAvailable")
+                                  : activeRoute.level === "caution"
+                                    ? t("map.routeUseCaution")
+                                    : t("map.routeDangerous")}
                               </p>
                             </div>
                           </div>
 
                           {routeResult?.compromised && (
                             <p className="mt-2 rounded-lg border border-danger/30 bg-danger/10 p-2 text-[11px] leading-relaxed text-danger">
-                              No fully safe path exists in the current hazard data. This route uses
-                              roads flagged as flooded or unsafe — treat it as unverified.
+                              {t("map.routeCompromised")}
                             </p>
                           )}
 
                           {hazardWarnings.length > 0 && (
                             <p className="mt-2 rounded-lg border border-danger/30 bg-danger/10 p-2 text-[11px] leading-relaxed text-danger">
-                              Intersects reported zone{hazardWarnings.length > 1 ? "s" : ""}:{" "}
-                              {hazardWarnings.map((warning) => warning.zone).join(", ")}
+                              {t("map.intersectsZones", {
+                                zones: hazardWarnings.map((warning) => warning.zone).join(", "),
+                              })}
                             </p>
                           )}
 
                           {activeRoute.floodedRoads.length > 0 && (
                             <p className="mt-2 text-[10px] text-muted-foreground">
-                              Flooded segments: {activeRoute.floodedRoads.join(", ")}
+                              {t("map.floodedSegments", {
+                                roads: activeRoute.floodedRoads.join(", "),
+                              })}
                             </p>
                           )}
                           {activeRoute.unsafeBridges.length > 0 && (
                             <p className="mt-1 text-[10px] text-muted-foreground">
-                              Unsafe bridges: {activeRoute.unsafeBridges.join(", ")}
+                              {t("map.unsafeBridges", {
+                                bridges: activeRoute.unsafeBridges.join(", "),
+                              })}
                             </p>
                           )}
                         </div>
@@ -1300,7 +1383,7 @@ export default function MapScreen({
                         {routes.length > 1 && (
                           <div className="space-y-1.5">
                             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                              Route options
+                              {t("map.routeOptions")}
                             </p>
                             <div className="flex gap-1.5">
                               {routes.map((route, index) => (
@@ -1316,7 +1399,7 @@ export default function MapScreen({
                                   }`}
                                 >
                                   <span className="block">
-                                    {index === 0 ? "Safest" : `Alt ${index}`}
+                                    {index === 0 ? t("map.safest") : t("map.altRoute", { index })}
                                   </span>
                                   <span
                                     className={`block font-bold ${scoreTone(route.safetyScore)}`}
@@ -1335,7 +1418,7 @@ export default function MapScreen({
                             onClick={() => mapRef?.focus(destination.lat, destination.lng, 2.8)}
                             className="flex-1 rounded-xl border border-border py-2 text-[11px] font-bold text-foreground"
                           >
-                            Centre on destination
+                            {t("map.centreOnDestination")}
                           </button>
                           <button
                             type="button"
@@ -1345,14 +1428,14 @@ export default function MapScreen({
                             }}
                             className="rounded-xl border border-border px-3 py-2 text-[11px] font-bold text-muted-foreground"
                           >
-                            Clear
+                            {t("common.clear")}
                           </button>
                         </div>
 
                         <p className="text-[10px] leading-relaxed text-muted-foreground">
-                          On-foot estimate ({Math.max(1, Math.round(activeRoute.distanceM / 75))}{" "}
-                          min at walking pace) over the offline road graph. Other travel modes are
-                          not supported. This is guidance, not a guaranteed safe evacuation route.
+                          {t("map.routeFooterEstimate", {
+                            mins: Math.max(1, Math.round(activeRoute.distanceM / 75)),
+                          })}
                         </p>
                       </>
                     )}
@@ -1363,54 +1446,50 @@ export default function MapScreen({
                   <div className="space-y-2.5">
                     {sensorRegistry.missingRegistry && (
                       <div className="rounded-xl border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-relaxed text-warn">
-                        <p className="font-bold">Sensor location registry not installed</p>
+                        <p className="font-bold">{t("map.registryNotInstalledTitle")}</p>
                         <p className="mt-1">
-                          Sensors can only be plotted where an owner has published a location. Apply{" "}
-                          <code className="font-mono text-[10px]">{SENSOR_REGISTRY_MIGRATION}</code>{" "}
-                          to this project to enable device locations.
+                          {t("map.registryNotInstalledBody", {
+                            migration: SENSOR_REGISTRY_MIGRATION,
+                          })}
                         </p>
                       </div>
                     )}
 
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                        Registered devices
+                        {t("map.registeredDevices")}
                       </p>
                       <span className="rounded-full border border-border bg-secondary/60 px-1.5 py-0.5 text-[9px] font-bold text-foreground/80">
-                        {sensorMarkers.length} of {registeredDevices.length} mapped
+                        {t("map.mappedCount", {
+                          mapped: sensorMarkers.length,
+                          total: registeredDevices.length,
+                        })}
                       </span>
                     </div>
 
                     {sensorRegistry.error && !sensorRegistry.missingRegistry && (
                       <p className="rounded-xl border border-danger/30 bg-danger/10 p-2 text-[10px] leading-relaxed text-danger">
-                        Could not load sensor locations: {sensorRegistry.error}
+                        {t("map.registryLoadError", { error: sensorRegistry.error })}
                       </p>
                     )}
 
                     {registeredDevices.length === 0 && !sensorRegistry.loading && (
                       <p className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                        No sensor locations are registered yet. An owner can add them in Settings →
-                        Developer Options → Sensor locations. Devices without coordinates stay off
-                        the map.
+                        {t("map.noRegisteredDevices")}
                       </p>
                     )}
 
                     <div className="rounded-xl border border-info/30 bg-info/5 p-2.5 text-[10px] leading-relaxed text-muted-foreground">
                       <p className="font-black uppercase tracking-wider text-info">
-                        Simulation environment
+                        {t("settings.simEnvTitle")}
                       </p>
-                      <p className="mt-0.5">
-                        EnviroShield has no physical sensors installed. Every device listed here is
-                        a SIMULATED DEVICE reporting from Renode or Cloud Simulation at a DEMO /
-                        SIMULATION LOCATION, drawn with a dashed ring on the map. Readings are
-                        simulations, never measurements from installed hardware.
-                      </p>
+                      <p className="mt-0.5">{t("map.sensorTabSimNote")}</p>
                     </div>
 
                     {registeredDevices.map((device) => {
                       const latest = deviceTelemetry[device.device_id] ?? null;
                       const phase = devicePhase(latest, { online, now: Date.now() });
-                      const reason = deviceUnmappedReason(device);
+                      const reason = deviceUnmappedReason(device, t);
                       const hasCoords = device.latitude != null && device.longitude != null;
                       return (
                         <div
@@ -1435,7 +1514,7 @@ export default function MapScreen({
                                     : "border-border bg-background/40 text-muted-foreground"
                                 }`}
                               >
-                                {device.is_active ? "Active" : "Inactive"}
+                                {device.is_active ? t("common.active") : t("common.inactive")}
                               </span>
                             </div>
                           </div>
@@ -1447,14 +1526,16 @@ export default function MapScreen({
                                     ? ` · ${device.location_description}`
                                     : ""
                                 }`
-                              : "No coordinates published — this device is not shown on the map."}
+                              : t("map.noCoordsNotPlotted")}
                           </p>
                           <p className="text-[10px] text-muted-foreground">
-                            Location updated {formatAge(device.last_location_at)}
+                            {t("sensorManager.locationUpdated", {
+                              age: formatLocalizedAge(device.last_location_at, t),
+                            })}
                           </p>
                           {device.is_demo_location && (
                             <p className="mt-0.5 text-[10px] font-semibold text-warn">
-                              DEMO / SIMULATION LOCATION — not a physical sensor installation.
+                              {t("sensor.demoLocationTitle")}
                             </p>
                           )}
 
@@ -1480,7 +1561,7 @@ export default function MapScreen({
                               }}
                               className="mt-1.5 w-full rounded-lg border border-border py-1.5 text-[10px] font-bold text-foreground"
                             >
-                              Show on map
+                              {t("map.showOnMap")}
                             </button>
                           )}
                         </div>
@@ -1490,7 +1571,7 @@ export default function MapScreen({
                     {readingOnlyDevices.length > 0 && (
                       <>
                         <p className="pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                          Reading-only devices · location not published
+                          {t("map.readingOnlyTitle")}
                         </p>
                         {readingOnlyDevices.map((deviceId) => {
                           const latest = deviceTelemetry[deviceId] ?? null;
@@ -1503,8 +1584,7 @@ export default function MapScreen({
                                 {deviceId}
                               </p>
                               <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
-                                No location registered — this device reports readings but is not
-                                plotted on the map.
+                                {t("map.readingOnlyBody")}
                               </p>
                               <div className="mt-1.5 space-y-1.5">
                                 <SensorReadingGrid telemetry={latest} />
@@ -1520,11 +1600,7 @@ export default function MapScreen({
                     )}
 
                     <p className="text-[10px] leading-relaxed text-muted-foreground">
-                      Risk levels use the canonical thresholds in{" "}
-                      <code>shared/risk_thresholds.json</code>. Coordinates are the ones an owner
-                      entered for the device — never the viewer's phone GPS and never a shared
-                      default. A simulated reading is labelled with its source and is not a physical
-                      sensor measurement.
+                      {t("map.thresholdsFooter")}
                     </p>
                   </div>
                 )}

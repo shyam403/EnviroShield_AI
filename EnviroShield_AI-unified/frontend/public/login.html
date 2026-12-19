@@ -5,8 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>EnviroShield AI — Login</title>
 
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap"
+    />
+
     <script>
-      // Apply the app's saved theme before paint so sign-in matches the app.
+      // Apply the app's saved theme and language before paint so sign-in matches the app.
       (function () {
         try {
           var mode = localStorage.getItem("enviroshield_theme") || "system";
@@ -17,6 +24,9 @@
               window.matchMedia("(prefers-color-scheme: dark)").matches);
           document.documentElement.classList.toggle("dark", dark);
           document.documentElement.style.colorScheme = dark ? "dark" : "light";
+          var lang = localStorage.getItem("enviroshield_language") || "en";
+          if (lang !== "en" && lang !== "te" && lang !== "hi") lang = "en";
+          document.documentElement.lang = lang;
         } catch (e) {}
       })();
     </script>
@@ -87,8 +97,18 @@
       body {
         margin: 0;
         min-height: 100vh;
+        overflow-x: hidden;
         font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          "Noto Sans",
+          "Noto Sans Telugu",
+          "Noto Sans Devanagari",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          Helvetica,
+          Arial,
+          sans-serif;
         background-color: var(--bg);
         color: var(--text-primary);
         display: flex;
@@ -98,11 +118,41 @@
 
       .mobile-padding {
         /* Keep the form clear of the Android status and navigation bars. */
-        padding: calc(24px + env(safe-area-inset-top)) 24px
-          calc(24px + env(safe-area-inset-bottom)) 24px;
+        padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))
+          16px;
         flex: 1;
         display: flex;
         flex-direction: column;
+      }
+
+      .lang-bar {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+
+      .lang-btn {
+        border: 1px solid var(--border-color);
+        background: var(--input-bg);
+        color: var(--text-secondary);
+        border-radius: 9999px;
+        padding: 6px 10px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        min-height: 32px;
+      }
+
+      .lang-btn.active {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #fff;
+      }
+
+      html.dark .lang-btn.active {
+        color: #04120d;
       }
 
       .login-container {
@@ -383,20 +433,28 @@
   <body>
     <div class="mobile-padding">
       <div class="login-container">
-        <div class="brand">
-          <img src="logo.jpg" alt="EnviroShield AI logo" />
-          EnviroShield AI
+        <div class="lang-bar" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="en">English</button>
+          <button type="button" class="lang-btn" data-lang="te">తెలుగు</button>
+          <button type="button" class="lang-btn" data-lang="hi">हिन्दी</button>
         </div>
 
-        <h1 class="title">Welcome back</h1>
-        <p class="subtitle">Sign in with your EnviroShield account to see live synchronized data.</p>
+        <div class="brand">
+          <img src="logo.jpg" alt="EnviroShield AI logo" />
+          <span id="brand-name">EnviroShield AI</span>
+        </div>
+
+        <h1 class="title" id="login-title">Welcome back</h1>
+        <p class="subtitle" id="login-subtitle">
+          Sign in with your EnviroShield account to see live synchronized data.
+        </p>
 
         <div id="form-alert" class="alert" role="alert" aria-live="polite"></div>
 
         <form id="login-form" novalidate>
           <div class="field-error" id="email-field">
             <div class="field-group">
-              <label for="email">Email</label>
+              <label for="email" id="email-label">Email</label>
               <div class="input-wrapper">
                 <input
                   type="email"
@@ -413,7 +471,7 @@
 
           <div class="field-error" id="password-field">
             <div class="field-group">
-              <label for="password">Password</label>
+              <label for="password" id="password-label">Password</label>
               <div class="input-wrapper">
                 <input
                   type="password"
@@ -436,7 +494,9 @@
             <div class="field-error-text"></div>
           </div>
 
-          <a href="#" class="forgot-password" onclick="return false;">Forgot password?</a>
+          <a href="#" class="forgot-password" id="forgot-pw" onclick="return false;"
+            >Forgot password?</a
+          >
 
           <button type="submit" class="btn-primary" id="submit-btn">
             <span class="spinner" id="spinner"></span>
@@ -444,21 +504,144 @@
           </button>
         </form>
 
-        <div class="divider">or</div>
+        <div class="divider" id="or-divider">or</div>
 
-        <button class="btn-google" id="signup-btn" type="button">
-          Create an account
-        </button>
+        <button class="btn-google" id="signup-btn" type="button">Create an account</button>
 
-        <div class="footer-links">
-          Citizen accounts (viewer role) see live data read-only. Admin accounts (owner role) manage
-          simulation, sensor locations and audit logs.<br />
+        <div class="footer-links" id="footer-links">
+          Viewer accounts see the same live data as the owner, read-only.<br />
           The first account is promoted to owner by the project administrator.
         </div>
       </div>
     </div>
 
     <script>
+      const LOGIN_COPY = {
+        en: {
+          brand: "EnviroShield AI",
+          title: "Welcome back",
+          subtitle: "Sign in with your EnviroShield account to see live synchronized data.",
+          email: "Email",
+          password: "Password",
+          show: "Show",
+          hide: "Hide",
+          forgot: "Forgot password?",
+          submit: "Log In",
+          submitting: "Logging in...",
+          or: "or",
+          signup: "Create an account",
+          creating: "Creating account...",
+          success: "Success!",
+          footerViewer: "Viewer accounts see the same live data as the owner, read-only.",
+          footerOwner: "The first account is promoted to owner by the project administrator.",
+          emailRequired: "Please enter your email.",
+          emailInvalid: "That email doesn't look right.",
+          passwordRequired: "Please enter your password.",
+          passwordShort: "Password must be at least 6 characters.",
+          offline: "This phone is offline. Turn on mobile data or Wi-Fi, then try again.",
+          authFailed: "Sign-in failed. Please try again.",
+        },
+        te: {
+          brand: "ఎన్విరోషీల్డ్ AI",
+          title: "తిరిగి స్వాగతం",
+          subtitle: "లైవ్ సింక్ అయిన డేటాను చూడటానికి మీ ఎన్విరోషీల్డ్ ఖాతాతో సైన్ ఇన్ చేయండి.",
+          email: "ఇమెయిల్",
+          password: "పాస్‌వర్డ్",
+          show: "చూపించు",
+          hide: "దాచు",
+          forgot: "పాస్‌వర్డ్ మర్చిపోయారా?",
+          submit: "లాగిన్",
+          submitting: "లాగిన్ అవుతోంది...",
+          or: "లేదా",
+          signup: "కొత్త ఖాతా సృష్టించండి",
+          creating: "ఖాతా సృష్టించబడుతోంది...",
+          success: "విజయవంతం!",
+          footerViewer: "వీక్షకుల ఖాతాలు యజమాని చూసే లైవ్ డేటానే చదవడానికి మాత్రమే చూస్తాయి.",
+          footerOwner: "మొదటి ఖాతాను ప్రాజెక్ట్ నిర్వాహకులు యజమానిగా ప్రమోట్ చేస్తారు.",
+          emailRequired: "దయచేసి మీ ఇమెయిల్ నమోదు చేయండి.",
+          emailInvalid: "ఆ ఇమెయిల్ సరైనదిగా కనిపించడం లేదు.",
+          passwordRequired: "దయచేసి మీ పాస్‌వర్డ్ నమోదు చేయండి.",
+          passwordShort: "పాస్‌వర్డ్ కనీసం 6 అక్షరాలు ఉండాలి.",
+          offline: "ఈ ఫోన్ ఆఫ్‌లైన్‌లో ఉంది. మొబైల్ డేటా లేదా Wi-Fi ఆన్ చేసి మళ్లీ ప్రయత్నించండి.",
+          authFailed: "సైన్ ఇన్ విఫలమైంది. దయచేసి మళ్లీ ప్రయత్నించండి.",
+        },
+        hi: {
+          brand: "एनवायरोशील्ड AI",
+          title: "वापसी पर स्वागत है",
+          subtitle: "लाइव सिंक किया गया डेटा देखने के लिए अपने एनवायरोशील्ड खाते से साइन इन करें।",
+          email: "ईमेल",
+          password: "पासवर्ड",
+          show: "दिखाएं",
+          hide: "छिपाएं",
+          forgot: "पासवर्ड भूल गए?",
+          submit: "लॉग इन करें",
+          submitting: "लॉग इन हो रहा है...",
+          or: "या",
+          signup: "नया खाता बनाएं",
+          creating: "खाता बनाया जा रहा है...",
+          success: "सफल!",
+          footerViewer: "दर्शक खाते मालिक की तरह ही लाइव डेटा केवल-पढ़ने के रूप में देखते हैं।",
+          footerOwner:
+            "पहले खाते को प्रोजेक्ट प्रशासक द्वारा मालिक के रूप में प्रमोट किया जाता है।",
+          emailRequired: "कृपया अपना ईमेल दर्ज करें।",
+          emailInvalid: "यह ईमेल सही नहीं लग रहा है।",
+          passwordRequired: "कृपया अपना पासवर्ड दर्ज करें।",
+          passwordShort: "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।",
+          offline: "यह फ़ोन ऑफ़लाइन है। मोबाइल डेटा या Wi-Fi चालू करें और पुनः प्रयास करें।",
+          authFailed: "साइन-इन विफल रहा। कृपया पुनः प्रयास करें।",
+        },
+      };
+
+      function getCurrentLang() {
+        try {
+          var l = localStorage.getItem("enviroshield_language");
+          return l === "te" || l === "hi" ? l : "en";
+        } catch (e) {
+          return "en";
+        }
+      }
+
+      var currentLang = getCurrentLang();
+      function copy() {
+        return LOGIN_COPY[currentLang] || LOGIN_COPY.en;
+      }
+
+      function applyLoginLanguage(lang) {
+        currentLang = lang === "te" || lang === "hi" ? lang : "en";
+        try {
+          localStorage.setItem("enviroshield_language", currentLang);
+        } catch (e) {}
+        document.documentElement.lang = currentLang;
+        var c = copy();
+        document.getElementById("brand-name").textContent = c.brand;
+        document.getElementById("login-title").textContent = c.title;
+        document.getElementById("login-subtitle").textContent = c.subtitle;
+        document.getElementById("email-label").textContent = c.email;
+        document.getElementById("password-label").textContent = c.password;
+        document.getElementById("forgot-pw").textContent = c.forgot;
+        document.getElementById("or-divider").textContent = c.or;
+        document.getElementById("signup-btn").textContent = c.signup;
+        document.getElementById("footer-links").innerHTML =
+          c.footerViewer + "<br />" + c.footerOwner;
+        var pwEl = document.getElementById("password");
+        document.getElementById("toggle-pw").textContent =
+          pwEl.type === "password" ? c.show : c.hide;
+        if (!document.getElementById("submit-btn").disabled) {
+          document.getElementById("btn-label").textContent = c.submit;
+        }
+        document.querySelectorAll(".lang-btn").forEach(function (btn) {
+          var active = btn.getAttribute("data-lang") === currentLang;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+
+      document.querySelectorAll(".lang-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          applyLoginLanguage(btn.getAttribute("data-lang"));
+        });
+      });
+
       const form = document.getElementById("login-form");
       const emailEl = document.getElementById("email");
       const passwordEl = document.getElementById("password");
@@ -468,13 +651,16 @@
       const buttonLabel = document.getElementById("btn-label");
       const alertBox = document.getElementById("form-alert");
 
+      applyLoginLanguage(currentLang);
+
       togglePassword.addEventListener("click", function () {
+        var c = copy();
         if (passwordEl.type === "password") {
           passwordEl.type = "text";
-          togglePassword.textContent = "Hide";
+          togglePassword.textContent = c.hide;
         } else {
           passwordEl.type = "password";
-          togglePassword.textContent = "Show";
+          togglePassword.textContent = c.show;
         }
       });
 
@@ -529,6 +715,7 @@
         return error;
       }
 
+
       // R4 security audit trail on the local backend. Best effort only: sign-in
       // never waits for it, and no password or token is ever logged or stored.
       const SECURITY_API_URL = "http://localhost:3001";
@@ -555,7 +742,11 @@
 
       function authMessage(data) {
         return (
-          data.error_description || data.msg || data.message || data.error || "Authentication failed"
+          data.error_description ||
+          data.msg ||
+          data.message ||
+          data.error ||
+          "Authentication failed"
         );
       }
 
@@ -638,19 +829,20 @@
         let hasError = false;
 
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        var c = copy();
         if (!email) {
-          showError("email-field", emailEl, "Please enter your email.");
+          showError("email-field", emailEl, c.emailRequired);
           hasError = true;
         } else if (!emailRegex.test(email)) {
-          showError("email-field", emailEl, "That email doesn't look right.");
+          showError("email-field", emailEl, c.emailInvalid);
           hasError = true;
         }
 
         if (!password) {
-          showError("password-field", passwordEl, "Please enter your password.");
+          showError("password-field", passwordEl, c.passwordRequired);
           hasError = true;
         } else if (password.length < 6) {
-          showError("password-field", passwordEl, "Password must be at least 6 characters.");
+          showError("password-field", passwordEl, c.passwordShort);
           hasError = true;
         }
 
@@ -658,13 +850,16 @@
 
         submitButton.disabled = true;
         spinner.style.display = "block";
-        buttonLabel.textContent = mode === "signup" ? "Creating account..." : "Logging in...";
+        buttonLabel.textContent = mode === "signup" ? c.creating : c.submitting;
 
         try {
           const data =
             mode === "signup"
               ? await authRequest("signup", { email: email, password: password })
-              : await authRequest("token?grant_type=password", { email: email, password: password });
+              : await authRequest("token?grant_type=password", {
+                  email: email,
+                  password: password,
+                });
 
           const session = data.access_token ? data : data.session;
           if (!session || !session.access_token) {
@@ -678,7 +873,7 @@
           void notifySecurityBackend("/api/auth/login", session.access_token);
 
           spinner.style.display = "none";
-          buttonLabel.textContent = "Success!";
+          buttonLabel.textContent = c.success;
           setTimeout(function () {
             window.location.href = "/";
           }, 400);
@@ -688,8 +883,8 @@
           }
           submitButton.disabled = false;
           spinner.style.display = "none";
-          buttonLabel.textContent = "Log In";
-          showAlert("error", error.message || "Sign-in failed. Please try again.");
+          buttonLabel.textContent = copy().submit;
+          showAlert("error", error.message || copy().authFailed);
         }
       }
 
@@ -706,7 +901,7 @@
       // cannot sign in, and the message must say so instead of "Failed to fetch".
       function reportConnection() {
         if (navigator.onLine === false) {
-          showAlert("error", "This phone is offline. Turn on mobile data or Wi-Fi, then try again.");
+          showAlert("error", copy().offline);
         }
       }
 

@@ -1,0 +1,209 @@
+{
+  "district": "East Godavari, Andhra Pradesh, India",
+  "hazard": "Flood",
+  "model_name": "logistic_regression",
+  "model_display_name": "Regularised logistic regression",
+  "seed": 42,
+  "training_period": "2019-01-01 to 2024-12-31",
+  "training_rows": 2136,
+  "positive_days": 20,
+  "buffer_days_excluded": 56,
+  "alert_threshold": 0.5,
+  "risk_thresholds": {
+    "low_below": 0.5,
+    "moderate_from": 0.5,
+    "high_from": 0.65,
+    "critical_from": 0.85
+  },
+  "feature_names": [
+    "precipitation_mm",
+    "rain_3d_mm",
+    "rain_7d_mm",
+    "temperature_mean_c",
+    "relative_humidity_mean_pct",
+    "soil_moisture_0_7",
+    "soil_moisture_7_28",
+    "river_discharge_m3s",
+    "river_discharge_change_3d_m3s"
+  ],
+  "feature_descriptions": {
+    "precipitation_mm": "Rainfall on the prediction day (ERA5 grid, mm)",
+    "rain_3d_mm": "Rainfall total over the prediction day and previous 2 days (mm)",
+    "rain_7d_mm": "Rainfall total over the prediction day and previous 6 days (mm)",
+    "temperature_mean_c": "Mean air temperature on the prediction day (C)",
+    "relative_humidity_mean_pct": "Mean relative humidity on the prediction day (%)",
+    "soil_moisture_0_7": "Mean soil moisture, 0-7 cm layer (m3/m3)",
+    "soil_moisture_7_28": "Mean soil moisture, 7-28 cm layer (m3/m3)",
+    "river_discharge_m3s": "Daily GloFAS river discharge at Rajahmundry (m3/s)",
+    "river_discharge_change_3d_m3s": "Change in river discharge over the previous 3 days (m3/s)"
+  },
+  "feature_ranges": {
+    "precipitation_mm": {
+      "min": 0.0,
+      "p50": 0.1,
+      "p75": 2.5,
+      "p90": 10.7,
+      "p95": 18.225,
+      "p99": 38.935,
+      "max": 151.4,
+      "mean": 3.5684
+    },
+    "rain_3d_mm": {
+      "min": 0.0,
+      "p50": 1.2,
+      "p75": 12.3,
+      "p90": 31.9,
+      "p95": 45.825,
+      "p99": 113.255,
+      "max": 314.8,
+      "mean": 10.684
+    },
+    "rain_7d_mm": {
+      "min": 0.0,
+      "p50": 4.5,
+      "p75": 35.425,
+      "p90": 74.1,
+      "p95": 105.375,
+      "p99": 193.03,
+      "max": 380.1,
+      "mean": 24.9789
+    },
+    "temperature_mean_c": {
+      "min": 21.0,
+      "p50": 28.5,
+      "p75": 30.2,
+      "p90": 31.9,
+      "p95": 32.8,
+      "p99": 34.53,
+      "max": 36.6,
+      "mean": 28.4501
+    },
+    "relative_humidity_mean_pct": {
+      "min": 41.0,
+      "p50": 76.0,
+      "p75": 81.0,
+      "p90": 86.0,
+      "p95": 88.0,
+      "p99": 92.0,
+      "max": 96.0,
+      "mean": 75.8151
+    },
+    "soil_moisture_0_7": {
+      "min": 0.139,
+      "p50": 0.26,
+      "p75": 0.4,
+      "p90": 0.44,
+      "p95": 0.448,
+      "p99": 0.4603,
+      "max": 0.503,
+      "mean": 0.286
+    },
+    "soil_moisture_7_28": {
+      "min": 0.17,
+      "p50": 0.256,
+      "p75": 0.392,
+      "p90": 0.439,
+      "p95": 0.448,
+      "p99": 0.4623,
+      "max": 0.507,
+      "mean": 0.2949
+    },
+    "river_discharge_m3s": {
+      "min": 0.0,
+      "p50": 705.32,
+      "p75": 4309.3,
+      "p90": 12748.71,
+      "p95": 18889.79,
+      "p99": 37485.183,
+      "max": 57410.62,
+      "mean": 4100.1188
+    },
+    "river_discharge_change_3d_m3s": {
+      "min": -19614.17,
+      "p50": -11.295,
+      "p75": 4.0575,
+      "p90": 842.83,
+      "p95": 2794.6475,
+      "p99": 12199.1355,
+      "max": 29262.1,
+      "mean": -31.6186
+    }
+  },
+  "training_medians": [
+    0.1,
+    1.2000000000000002,
+    4.5,
+    28.5,
+    76.0,
+    0.26,
+    0.256,
+    705.32,
+    -11.294999999999987
+  ],
+  "dataset_file": "data/east_godavari_daily_2019_2024.csv",
+  "dataset_sha256": "f8cf4d915e52b456c1d4c32b83f126a9e0b860aae7be3938479f86a146611373",
+  "weather_point": {
+    "requested_latitude": 16.97,
+    "requested_longitude": 81.74,
+    "response_latitude": 17.0,
+    "response_longitude": 81.75
+  },
+  "river_point": {
+    "requested_latitude": 16.97,
+    "requested_longitude": 81.74,
+    "response_latitude": 16.975006,
+    "response_longitude": 81.725006,
+    "note": "GloFAS grid point nearest to Rajahmundry that carries the Godavari main-channel discharge. Nearby delta grid points (for example 16.925 N, 81.775 E) carry only small distributary flow and were rejected."
+  },
+  "data_period": {
+    "start_date": "2019-01-01",
+    "end_date": "2024-12-31"
+  },
+  "validation": {
+    "loeo_hit_rate": 0.8,
+    "loeo_false_positive_rate": 0.0296,
+    "loeo_events_detected": "4/4",
+    "chronological_hit_rate": 0.25,
+    "chronological_false_positive_rate": 0.0407,
+    "chronological_roc_auc": 0.9541
+  },
+  "sources": [
+    {
+      "id": "CWC_DFS_2019_08_06",
+      "publisher": "Central Water Commission, Krishna Godavari Basin Organisation, Lower Godavari Division",
+      "title": "Daily Flood Situation Report cum Advisories, 06.08.2019",
+      "url": "https://cwc.gov.in/sites/default/files/dfsitrep-advisories-06082019.pdf"
+    },
+    {
+      "id": "GODAVARI_PLAN_2020",
+      "publisher": "River Conservator and Executive Engineer, Godavari Head Works Division, Dowlaiswaram, Government of Andhra Pradesh",
+      "title": "Flood Contingency Plan of River Godavari, East & West Godavari Districts - 2020",
+      "url": "https://img1.wsimg.com/blobby/go/8a137270-3dbc-4442-b0b6-8557ca55a5ff/downloads/Flood%20Contingency%20Plan%20of%20River%20Godavari-2020.pdf?ver=1796727875894"
+    },
+    {
+      "id": "CWC_CFCR_2020_08_20",
+      "publisher": "Central Water Commission, Central Flood Control Room",
+      "title": "Daily Flood Situation Report, 20.08.2020 (PIB release 21.08.2020)",
+      "url": "http://cwc.gov.in/sites/default/files/cfcr-cwcdfb20082020_5.pdf"
+    },
+    {
+      "id": "NRSC_AP_2022",
+      "publisher": "National Remote Sensing Centre (NRSC), ISRO",
+      "title": "Satellite based Analysis on Godavari Floods - Flood Mapping & Monitoring in Andhra Pradesh State (06.08.2022)",
+      "url": "https://www.nrsc.gov.in/sites/default/files/pdf/DMSP/Satellitebasedanalysis-Godavarifloods-APReport-06.08.2022.pdf"
+    },
+    {
+      "id": "APSDMA_MEMO_2024",
+      "publisher": "Andhra Pradesh State Disaster Management Authority (APSDMA)",
+      "title": "Flood memorandum, August-September 2024 floods",
+      "url": "https://apsdma.ap.gov.in/files/06104de92b01f273eead196a654d65dc.pdf"
+    },
+    {
+      "id": "APSAC_MAP_2024_09_11",
+      "publisher": "NRSC/ISRO with Andhra Pradesh Space Applications Centre (APSAC)",
+      "title": "Flood Inundation Areas in Parts of Andhra Pradesh State, map 2024/FL/AP/19/11092024",
+      "url": "https://apsac.ap.gov.in/wp-content/uploads/2024/09/AP_2024_11_09_Map.pdf"
+    }
+  ],
+  "disclaimer": "Model output is a flood-risk estimate from reanalysis inputs and four documented historical events. It is not an official flood warning."
+}

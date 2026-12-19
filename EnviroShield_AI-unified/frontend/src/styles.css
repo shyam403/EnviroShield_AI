@@ -10,8 +10,11 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
-  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-display:
+    "Barlow Condensed", "Noto Sans Telugu", "Noto Sans Devanagari", "Arial Narrow", sans-serif;
+  --font-sans:
+    "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Inter", "Segoe UI", system-ui,
+    sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -172,6 +175,8 @@
   html {
     scroll-behavior: smooth;
     background-color: var(--color-background);
+    max-width: 100vw;
+    overflow-x: hidden;
   }
 
   body {
@@ -182,6 +187,14 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
   }
 
   :root {
@@ -268,15 +281,538 @@
   }
 }
 
+/* ------------------------------------------------------------------
+   GLASSMORPHISM & MOTION DESIGN SYSTEM
+   Timings:
+   - Button press:      150ms (target 120-180ms)
+   - Page transition:   320ms (target 250-400ms)
+   - Card expansion:    420ms (target 350-500ms)
+   - Sheet spring:      480ms (target 400-550ms spring)
+   - Ambient motion:    6.5-9.5s (target 5-10s)
+   - Subtle loader:     continuous gentle shimmer & pulse
+------------------------------------------------------------------ */
+:root {
+  --motion-press: 150ms;
+  --motion-page: 320ms;
+  --motion-expand: 420ms;
+  --motion-spring: 480ms;
+  --ease-press: cubic-bezier(0.2, 0.85, 0.3, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+  --glass-bg: color-mix(in oklab, var(--card) 68%, transparent);
+  --glass-bg-strong: color-mix(in oklab, var(--card) 82%, transparent);
+  --glass-taskbar-bg: color-mix(in oklab, var(--card) 74%, transparent);
+  --glass-border: color-mix(in oklab, var(--foreground) 11%, transparent);
+  --glass-highlight: rgba(255, 255, 255, 0.45);
+  --glass-shadow: 0 12px 32px -16px rgba(15, 23, 42, 0.22);
+}
+
+.dark {
+  --glass-bg: color-mix(in oklab, var(--card) 58%, transparent);
+  --glass-bg-strong: color-mix(in oklab, var(--card) 76%, transparent);
+  --glass-taskbar-bg: color-mix(in oklab, var(--card) 68%, transparent);
+  --glass-border: rgba(255, 255, 255, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.72);
+}
+
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-shadow);
+}
+
+.glass-taskbar {
+  background: var(--glass-taskbar-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-shadow);
+}
+
+.glass-sheet {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 24px 60px -20px rgba(0, 0, 0, 0.55);
+}
+
+.glass-backdrop {
+  animation: backdrop-fade 280ms var(--ease-smooth) both;
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.btn-press {
+  transition:
+    transform var(--motion-press) var(--ease-press),
+    box-shadow var(--motion-press) ease,
+    background-color var(--motion-press) ease,
+    border-color var(--motion-press) ease,
+    filter var(--motion-press) ease;
+  will-change: transform;
+}
+
+.btn-press:active:not(:disabled) {
+  transform: scale(0.955);
+}
+
+.glow-btn {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+    0 8px 24px -6px color-mix(in oklab, var(--primary) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.glow-btn:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--primary) 50%, transparent),
+    0 12px 28px -4px color-mix(in oklab, var(--primary) 62%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.glow-btn-danger {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--danger) 40%, transparent),
+    0 8px 24px -6px color-mix(in oklab, var(--danger) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.glow-btn-warn {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--warn) 38%, transparent),
+    0 8px 22px -6px color-mix(in oklab, var(--warn) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.card-expand-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--motion-expand) var(--ease-smooth),
+    opacity 320ms ease;
+}
+
+.card-expand-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.card-expand-inner {
+  overflow: hidden;
+}
+
+.card-expand {
+  transition:
+    transform var(--motion-expand) var(--ease-smooth),
+    box-shadow var(--motion-expand) var(--ease-smooth),
+    border-color var(--motion-expand) ease,
+    background-color var(--motion-expand) ease;
+}
+
+.page-transition {
+  animation: page-enter var(--motion-page) var(--ease-smooth) both;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sheet-spring {
+  animation: sheet-spring-in var(--motion-spring) var(--ease-spring) both;
+}
+
+@keyframes sheet-spring-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Ambient drifting orbs (5-10s continuous loop) */
+.ambient-orb-1 {
+  animation: ambient-drift-1 8s ease-in-out infinite alternate;
+}
+
+.ambient-orb-2 {
+  animation: ambient-drift-2 9.5s ease-in-out infinite alternate;
+}
+
+.ambient-orb-3 {
+  animation: ambient-drift-3 6.8s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-drift-1 {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(8%, 7%, 0) scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+@keyframes ambient-drift-2 {
+  0% {
+    transform: translate3d(5%, 6%, 0) scale(1.06);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-9%, -5%, 0) scale(0.96);
+    opacity: 0.78;
+  }
+}
+
+@keyframes ambient-drift-3 {
+  0% {
+    transform: translate3d(0, 4%, 0) scale(0.95);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(6%, -6%, 0) scale(1.08);
+    opacity: 0.65;
+  }
+}
+
+/* Continuous subtle loading indicator */
+.subtle-loader-track {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.subtle-loader-bar {
+  position: absolute;
+  inset-block: 0;
+  width: 42%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--primary) 85%, white 15%),
+    transparent
+  );
+  animation: subtle-slide 2.1s ease-in-out infinite;
+}
+
+@keyframes subtle-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(270%);
+  }
+}
+
+.subtle-pulse-dot {
+  animation: subtle-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes subtle-breathe {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-route-flow,
-  .emergency-pulse {
-    animation: none;
+  .emergency-pulse,
+  .page-transition,
+  .sheet-spring,
+  .ambient-orb-1,
+  .ambient-orb-2,
+  .ambient-orb-3,
+  .subtle-loader-bar,
+  .subtle-pulse-dot {
+    animation: none !important;
   }
 
+  .btn-press,
+  .card-expand,
+  .card-expand-grid,
   .theme-switching *,
   .theme-switching *::before,
   .theme-switching *::after {
     transition: none !important;
   }
+}
+
+/* ------------------------------------------------------------------
+   Leaflet + OpenStreetMap street map (loaded on demand).
+   Every rule is scoped to `.osm-map` so the offline SVG map is untouched.
+------------------------------------------------------------------ */
+.osm-map {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.osm-map .leaflet-container {
+  height: 100%;
+  width: 100%;
+  background: var(--map-bg);
+  font-family: var(--font-sans);
+  z-index: 0;
+}
+
+/* Keep the Leaflet zoom control below the title card and base-map toggle. */
+.osm-map .leaflet-top.leaflet-left {
+  top: 9.5rem;
+  left: 0.55rem;
+}
+
+/* Keep the required OSM attribution above the custom map buttons. */
+.osm-map .leaflet-bottom.leaflet-right {
+  bottom: 11.85rem;
+  right: 0.35rem;
+}
+
+.osm-map .leaflet-bar {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.45);
+}
+
+.osm-map .leaflet-bar a,
+.osm-map .leaflet-bar a:hover {
+  background: var(--card);
+  color: var(--foreground);
+  border-bottom-color: var(--border);
+}
+
+.osm-map .leaflet-bar a:hover {
+  background: var(--secondary);
+}
+
+.osm-map .leaflet-bar a.leaflet-disabled {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+
+.osm-map .leaflet-control-attribution {
+  background: color-mix(in oklab, var(--card) 90%, transparent);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1px 5px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.osm-map .leaflet-control-attribution a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.osm-map .leaflet-popup-content-wrapper {
+  background: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+}
+
+.osm-map .leaflet-popup-tip {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+
+.osm-map .leaflet-popup-content {
+  margin: 10px 12px;
+  width: auto !important;
+  min-width: 190px;
+  max-width: 260px;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.osm-map .leaflet-container a.leaflet-popup-close-button {
+  color: var(--muted-foreground);
+  top: 4px;
+  right: 4px;
+}
+
+.osm-map .leaflet-container a.leaflet-popup-close-button:hover {
+  color: var(--foreground);
+}
+
+/* Leaflet draws SVG paths with inline styles; !important lets the theme
+   tokens drive the colours in light and dark mode. */
+.osm-map .osm-zone-red {
+  stroke: var(--risk-red) !important;
+  fill: var(--risk-red) !important;
+}
+
+.osm-map .osm-zone-yellow {
+  stroke: var(--risk-yellow) !important;
+  fill: var(--risk-yellow) !important;
+}
+
+.osm-map .osm-zone-green {
+  stroke: var(--risk-green) !important;
+  fill: var(--risk-green) !important;
+}
+
+.osm-map .osm-route {
+  stroke: var(--route) !important;
+}
+
+.osm-map .osm-route-alt {
+  stroke: var(--route-alt) !important;
+}
+
+.osm-map .osm-manual-pin {
+  stroke: var(--accent) !important;
+  fill: var(--accent) !important;
+}
+
+/* Div-icon markers use CSS only, so bundles and offline shells need no image assets. */
+.osm-map .osm-div-icon {
+  background: transparent;
+  border: 0;
+}
+
+.osm-pin {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--pin, var(--muted-foreground));
+  border: 2px solid var(--card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.osm-pin-glyph {
+  color: var(--card);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.osm-pin-simulated {
+  outline: 2px dashed var(--info);
+  outline-offset: 2px;
+}
+
+.osm-pin-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.osm-pin-inactive {
+  opacity: 0.5;
+}
+
+.osm-place {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--marker);
+  color: var(--map-bg);
+  border: 2px solid var(--map-bg);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.osm-place-selected {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.osm-place-closed {
+  background: var(--risk-red);
+  color: var(--card);
+}
+
+.osm-closure {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(45deg);
+  background: var(--risk-red);
+  color: var(--card);
+  border: 2px solid var(--map-bg);
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.osm-closure > span {
+  transform: rotate(-45deg);
+  line-height: 1;
+}
+
+.osm-closure-passable {
+  background: var(--risk-yellow);
+  color: var(--map-bg);
+}
+
+.osm-closure-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.osm-user-dot {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  border-radius: 9999px;
+  background: var(--gps);
+  border: 3px solid var(--map-bg);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--gps) 22%, transparent);
+}
+
+.osm-user-dot-stale {
+  background: var(--muted-foreground);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--muted-foreground) 18%, transparent);
 }

@@ -1,0 +1,284 @@
+{
+  "generated_at": "2026-12-19T17:29:05.750Z",
+  "command": "node scripts/perf-test.mjs --duration 3000 --concurrency 4",
+  "machine": {
+    "os_platform": "win32",
+    "os_release": "10.0.26200",
+    "os_arch": "x64",
+    "cpu_model": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "cpu_logical_cores": 12,
+    "total_ram_gb": 7.68,
+    "node_version": "v22.23.2",
+    "python_version": "risk-engine/.venv Python (see health / runtime)",
+    "test_kind": "local single-host synthetic load test with mocked external feeds; not production capacity"
+  },
+  "configuration": {
+    "concurrency": 4,
+    "duration_ms_per_endpoint": 3000,
+    "total_load_endpoints": 7,
+    "synthetic_data": true,
+    "external_calls": "NONE - local fixture server for weather/GloFAS/USGS",
+    "notifications_sent": "NONE - no WebSocket subscribers or external notification channels in this test",
+    "rate_limits": "raised only on this isolated temporary backend instance; production defaults unchanged"
+  },
+  "cold_start": {
+    "risk_engine_first_predict_ms": 2123.39,
+    "risk_engine_first_predict_status": 200,
+    "backend_first_fusion_refresh_ms": 102.39,
+    "backend_first_fusion_status": 200,
+    "backend_first_prediction_ms": 308.64,
+    "backend_first_prediction_status": 200
+  },
+  "warm_results": [
+    {
+      "name": "Backend GET /api/health",
+      "method": "GET",
+      "url": "http://127.0.0.1:61234/api/health",
+      "concurrency": 4,
+      "duration_ms": 3004,
+      "requests": 1167,
+      "requests_per_second": 388.48,
+      "successful_requests": 1167,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 1167
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 10.27,
+        "p50": 9.85,
+        "p95": 17.38,
+        "p99": 21.77,
+        "max": 26.18
+      }
+    },
+    {
+      "name": "Backend GET /api/environment/fusion (cached)",
+      "method": "GET",
+      "url": "http://127.0.0.1:61234/api/environment/fusion",
+      "concurrency": 4,
+      "duration_ms": 3001,
+      "requests": 4302,
+      "requests_per_second": 1433.52,
+      "successful_requests": 4302,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 4302
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 2.78,
+        "p50": 2.27,
+        "p95": 5.42,
+        "p99": 13.33,
+        "max": 18.24
+      }
+    },
+    {
+      "name": "Backend GET /api/environment/prediction (cached feeds, warm Risk Engine)",
+      "method": "GET",
+      "url": "http://127.0.0.1:61234/api/environment/prediction?date=2026-12-19&include_scenarios=true",
+      "concurrency": 4,
+      "duration_ms": 3376,
+      "requests": 18,
+      "requests_per_second": 5.33,
+      "successful_requests": 18,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 18
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 717.55,
+        "p50": 628.62,
+        "p95": 1474.24,
+        "p99": 1474.24,
+        "max": 1474.24
+      }
+    },
+    {
+      "name": "Backend POST /api/telemetry (alert creation/processing)",
+      "method": "POST",
+      "url": "http://127.0.0.1:61234/api/telemetry",
+      "concurrency": 4,
+      "duration_ms": 3006,
+      "requests": 244,
+      "requests_per_second": 81.17,
+      "successful_requests": 244,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 244
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 49.23,
+        "p50": 48.51,
+        "p95": 68.49,
+        "p99": 71.46,
+        "max": 72.21
+      }
+    },
+    {
+      "name": "Backend GET /api/flood/alerts (30-day history, paginated)",
+      "method": "GET",
+      "url": "http://127.0.0.1:61234/api/flood/alerts?days=30&page=1&limit=20&paginated=true",
+      "concurrency": 4,
+      "duration_ms": 3007,
+      "requests": 1803,
+      "requests_per_second": 599.6,
+      "successful_requests": 1803,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 1803
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 6.66,
+        "p50": 6.31,
+        "p95": 10.26,
+        "p99": 12.96,
+        "max": 22.85
+      }
+    },
+    {
+      "name": "Risk Engine GET /api/health",
+      "method": "GET",
+      "url": "http://127.0.0.1:61233/api/health",
+      "concurrency": 4,
+      "duration_ms": 3003,
+      "requests": 1928,
+      "requests_per_second": 642.02,
+      "successful_requests": 1928,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 1928
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 6.22,
+        "p50": 5.01,
+        "p95": 15.85,
+        "p99": 23.88,
+        "max": 28.08
+      }
+    },
+    {
+      "name": "Risk Engine POST /api/risk/predict (warm)",
+      "method": "POST",
+      "url": "http://127.0.0.1:61233/api/risk/predict",
+      "concurrency": 4,
+      "duration_ms": 3081,
+      "requests": 64,
+      "requests_per_second": 20.77,
+      "successful_requests": 64,
+      "failed_requests": 0,
+      "error_rate": 0,
+      "http_status_distribution": {
+        "200": 64
+      },
+      "timeouts": 0,
+      "errors_sample": [],
+      "latency_ms": {
+        "average": 190.54,
+        "p50": 134.11,
+        "p95": 486.22,
+        "p99": 666.53,
+        "max": 666.53
+      }
+    }
+  ],
+  "thresholds": {
+    "backend_health_p95_ms": 500,
+    "fusion_p95_ms": 2000,
+    "prediction_p95_ms": 5000,
+    "warm_risk_predict_p95_ms": 5000,
+    "max_error_rate": 0.01
+  },
+  "threshold_checks": [
+    {
+      "name": "Backend health p95 <= 500 ms",
+      "actual": 17.38,
+      "limit": 500,
+      "passed": true
+    },
+    {
+      "name": "Cached regional fusion p95 <= 2000 ms",
+      "actual": 5.42,
+      "limit": 2000,
+      "passed": true
+    },
+    {
+      "name": "Backend regional prediction p95 <= 5000 ms",
+      "actual": 1474.24,
+      "limit": 5000,
+      "passed": true
+    },
+    {
+      "name": "Warm Risk Engine prediction p95 <= 5000 ms",
+      "actual": 486.22,
+      "limit": 5000,
+      "passed": true
+    },
+    {
+      "name": "Backend GET /api/health error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Backend GET /api/environment/fusion (cached) error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Backend GET /api/environment/prediction (cached feeds, warm Risk Engine) error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Backend POST /api/telemetry (alert creation/processing) error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Backend GET /api/flood/alerts (30-day history, paginated) error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Risk Engine GET /api/health error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    },
+    {
+      "name": "Risk Engine POST /api/risk/predict (warm) error rate <= 1%",
+      "actual": 0,
+      "limit": 0.01,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "notes": [
+    "Cold Risk Engine latency is the first model prediction after process start and is reported separately.",
+    "Cold backend fusion/prediction preloads caches and metadata and is excluded from warm averages.",
+    "Alert delivery SLA is measured separately by node scripts/alert-sla-test.mjs.",
+    "A small laptop/Windows test does not demonstrate production-scale capacity."
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "retrieved_on": "2026-12-19",
+  "district": "East Godavari, Andhra Pradesh, India",
+  "tls_note": "Some state and central sites returned certificate-chain errors. PDFs were downloaded with certificate verification disabled, hashed, and kept in sources/. Verify the hashes in sources/manifest.json before reuse.",
+  "sources": [
+    {
+      "id": "CWC_DFS_2019_08_06",
+      "publisher": "Central Water Commission, Krishna Godavari Basin Organisation, Lower Godavari Division",
+      "title": "Daily Flood Situation Report cum Advisories, 06.08.2019",
+      "url": "https://cwc.gov.in/sites/default/files/dfsitrep-advisories-06082019.pdf",
+      "file": "sources/cwc_dfs_2019-08-06.pdf",
+      "used_for": "6 August 2019 Dowlaiswaram above-warning status and start of the August 2019 East Godavari flood label"
+    },
+    {
+      "id": "GODAVARI_PLAN_2020",
+      "publisher": "River Conservator and Executive Engineer, Godavari Head Works Division, Dowlaiswaram, Government of Andhra Pradesh",
+      "title": "Flood Contingency Plan of River Godavari, East & West Godavari Districts - 2020",
+      "url": "https://img1.wsimg.com/blobby/go/8a137270-3dbc-4442-b0b6-8557ca55a5ff/downloads/Flood%20Contingency%20Plan%20of%20River%20Godavari-2020.pdf?ver=1796727875894",
+      "file": "sources/godavari_flood_contingency_plan_2020.pdf",
+      "used_for": "2019 flood peak at Dowlaiswaram (10-08-2019, 15.60 m, 15,61,404 cusecs) and 87 affected villages in East Godavari"
+    },
+    {
+      "id": "CWC_CFCR_2020_08_20",
+      "publisher": "Central Water Commission, Central Flood Control Room",
+      "title": "Daily Flood Situation Report, 20.08.2020 (PIB release 21.08.2020)",
+      "url": "http://cwc.gov.in/sites/default/files/cfcr-cwcdfb20082020_5.pdf",
+      "linked_by": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=1647627",
+      "file": "sources/cwc_cfcr_2020-08-20.pdf",
+      "used_for": "20 August 2020 Dowlaiswaram above warning (15.15 m, falling) and August 2020 East Godavari flood label"
+    },
+    {
+      "id": "NRSC_AP_2022",
+      "publisher": "National Remote Sensing Centre (NRSC), ISRO",
+      "title": "Satellite based Analysis on Godavari Floods - Flood Mapping & Monitoring in Andhra Pradesh State (06.08.2022)",
+      "url": "https://www.nrsc.gov.in/sites/default/files/pdf/DMSP/Satellitebasedanalysis-Godavarifloods-APReport-06.08.2022.pdf",
+      "file": null,
+      "file_note": "The NRSC server returned HTTP 404 to a direct download on 2026-12-19. The quoted text was read from the official PDF through a web fetch on 2026-12-19 and is kept in sources/text/nrsc_ap_2022_excerpt.txt.",
+      "text_excerpt": "sources/text/nrsc_ap_2022_excerpt.txt",
+      "used_for": "16-19 July 2022 above-danger period at Dowlaiswaram and 41,485 ha riverine inundation in East Godavari"
+    },
+    {
+      "id": "APSDMA_MEMO_2024",
+      "publisher": "Andhra Pradesh State Disaster Management Authority (APSDMA)",
+      "title": "Flood memorandum, August-September 2024 floods",
+      "url": "https://apsdma.ap.gov.in/files/06104de92b01f273eead196a654d65dc.pdf",
+      "file": "sources/apsdma_flood_memorandum_2024.pdf",
+      "used_for": "Dowleswaram inflows 9-14 September 2024, second warning on 11 September, maximum discharge 12 September, warning withdrawal 13 September"
+    },
+    {
+      "id": "APSAC_MAP_2024_09_11",
+      "publisher": "NRSC/ISRO with Andhra Pradesh Space Applications Centre (APSAC)",
+      "title": "Flood Inundation Areas in Parts of Andhra Pradesh State, map 2024/FL/AP/19/11092024",
+      "url": "https://apsac.ap.gov.in/wp-content/uploads/2024/09/AP_2024_11_09_Map.pdf",
+      "file": "sources/apsac_flood_map_2024-09-11.pdf",
+      "used_for": "Independent satellite map evidence that the Godavari and Sabari rivers were above danger level in East Godavari on 11 September 2024"
+    }
+  ]
+}

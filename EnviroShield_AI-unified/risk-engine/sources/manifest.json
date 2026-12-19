@@ -1,0 +1,32 @@
+[
+  {
+    "file": "apsac_flood_map_2024-09-11.pdf",
+    "bytes": 1025256,
+    "pages": 1,
+    "sha256": "469d125df2f33cfd1855748d9ac2f194ed52feddf5f3d6b4fe6ec66d2c01ca8c"
+  },
+  {
+    "file": "apsdma_flood_memorandum_2024.pdf",
+    "bytes": 7377970,
+    "pages": 104,
+    "sha256": "9c665779631065017da960ff6d2672fe280c5aa1bf8464a930d348b4527ece84"
+  },
+  {
+    "file": "cwc_cfcr_2020-08-20.pdf",
+    "bytes": 138501,
+    "pages": 12,
+    "sha256": "5d89faa1712cafafbe9a1172d3ff5affca3f0cbe36b0308f764f22cca69c512d"
+  },
+  {
+    "file": "cwc_dfs_2019-08-06.pdf",
+    "bytes": 745050,
+    "pages": 4,
+    "sha256": "cd3b732babfe806b6d1f4350c4000a751cda83f001e8130acc7309b4113dcf37"
+  },
+  {
+    "file": "godavari_flood_contingency_plan_2020.pdf",
+    "bytes": 1979214,
+    "pages": 63,
+    "sha256": "909ad01a65312a9ffeed943ea21362e668e6f23491a610a39ed35d51fa0cba3e"
+  }
+]

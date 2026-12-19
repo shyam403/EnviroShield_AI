@@ -1,0 +1,29 @@
+{
+  "model_status": "not_trained",
+  "reason": "No authorised historical flood dataset (Kakinada District / Godavari Basin, 2016-2025) is bundled in this repository. The training pipeline is implemented in ai/train_flood_model.py. No probability is shown until a real dataset is supplied and the model is trained and validated.",
+  "region": "Kakinada District / Godavari Basin",
+  "historical_period": "2016-2025",
+  "horizons_hours": [6, 12, 24, 48],
+  "features": [
+    "rainfall_intensity_mm_h",
+    "rainfall_24h_mm",
+    "rainfall_72h_mm",
+    "river_water_level_m",
+    "water_level_rise_rate_m_h",
+    "river_discharge_m3_s",
+    "soil_moisture_pct",
+    "reservoir_level_m",
+    "reservoir_inflow_m3_s",
+    "reservoir_outflow_m3_s",
+    "month",
+    "season"
+  ],
+  "selected_model": null,
+  "model_version": null,
+  "calibration": {
+    "calibrated": false,
+    "method": null
+  },
+  "validation": null,
+  "updated_at": "2026-12-19T00:00:00Z"
+}

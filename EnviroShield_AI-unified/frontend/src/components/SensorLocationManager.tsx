@@ -13,7 +13,8 @@ import { MapPin, Plus, RefreshCw } from "lucide-react";
 import LocationPickerModal from "@/components/LocationPickerModal";
 import { DeviceTypeBadge } from "@/components/SensorReadings";
 import { supabase } from "@/integrations/supabase/client";
-import { formatAge } from "@/lib/local-cache";
+import { useI18n } from "@/lib/i18n";
+import { formatLocalizedAge } from "@/lib/i18n-core";
 import {
   SENSOR_REGISTRY_MIGRATION,
   deviceTypeOf,
@@ -55,6 +56,7 @@ const EMPTY_FORM: FormState = {
 type Mode = { kind: "new" } | { kind: "edit"; deviceId: string } | null;
 
 export default function SensorLocationManager({ role, registry }: Props) {
+  const { t } = useI18n();
   const isOwner = role === "owner";
 
   const [mode, setMode] = useState<Mode>(null);
@@ -72,13 +74,15 @@ export default function SensorLocationManager({ role, registry }: Props) {
     if (!isOwner) return;
     let cancelled = false;
     void supabase
-      .from("sensor_telemetry")
-      .select("device_id")
+      .from("flood_telemetry")
+      .select("station_id")
       .order("created_at", { ascending: false })
       .limit(200)
       .then(({ data }) => {
         if (cancelled || !data) return;
-        const unique = [...new Set((data as { device_id: string }[]).map((row) => row.device_id))];
+        const unique = [
+          ...new Set((data as { station_id: string }[]).map((row) => row.station_id)),
+        ];
         setObservedIds(unique.sort());
       });
     return () => {
@@ -149,7 +153,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
     }
 
     if ((latitude.value === null) !== (longitude.value === null)) {
-      setFormError("Enter both latitude and longitude, or leave both empty.");
+      setFormError(t("sensorManager.bothCoordsError"));
       return;
     }
 
@@ -182,8 +186,8 @@ export default function SensorLocationManager({ role, registry }: Props) {
     await registry.refresh();
     setSavedMessage(
       mode.kind === "new"
-        ? `${result.device?.display_name ?? "Device"} registered.`
-        : `${result.device?.display_name ?? "Device"} updated.`,
+        ? t("sensorManager.deviceRegistered", { name: result.device?.display_name ?? "Device" })
+        : t("sensorManager.deviceUpdated", { name: result.device?.display_name ?? "Device" }),
     );
     setMode(null);
   };
@@ -193,19 +197,16 @@ export default function SensorLocationManager({ role, registry }: Props) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id="sensor-locations-heading" className="text-sm font-bold text-foreground">
-            Sensor locations
+            {t("sensorManager.title")}
           </h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-            Register each device and publish its position. Devices are SIMULATED until real
-            hardware is installed — EnviroShield currently has none — and simulated devices are
-            always recorded as a DEMO / SIMULATION LOCATION. Only devices with coordinates entered
-            here appear on the map.
+            {t("sensorManager.description")}
           </p>
         </div>
         <button
           type="button"
           onClick={() => void registry.refresh()}
-          aria-label="Refresh sensor locations"
+          aria-label={t("sensorManager.refresh")}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground"
         >
           <RefreshCw
@@ -217,18 +218,16 @@ export default function SensorLocationManager({ role, registry }: Props) {
 
       {registry.missingRegistry && (
         <div className="rounded-xl border border-warn/40 bg-warn/10 p-2.5 text-[11px] leading-relaxed text-warn">
-          <p className="font-bold">Registry table not installed</p>
+          <p className="font-bold">{t("sensorManager.registryTableMissingTitle")}</p>
           <p className="mt-1">
-            Apply <code className="font-mono text-[10px]">{SENSOR_REGISTRY_MIGRATION}</code> to
-            create <code className="font-mono text-[10px]">sensor_devices</code>. Until then no
-            location can be saved.
+            {t("sensorManager.registryTableMissingBody", { migration: SENSOR_REGISTRY_MIGRATION })}
           </p>
         </div>
       )}
 
       {!registry.missingRegistry && registry.error && (
         <p className="rounded-xl border border-danger/30 bg-danger/10 p-2.5 text-[11px] text-danger">
-          Could not load sensor locations: {registry.error}
+          {t("map.registryLoadError", { error: registry.error })}
         </p>
       )}
 
@@ -241,7 +240,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
       <div className="space-y-1.5">
         {registry.devices.length === 0 && !registry.loading && (
           <p className="rounded-xl border border-border bg-secondary/40 p-2.5 text-[11px] text-muted-foreground">
-            No devices registered yet.
+            {t("sensorManager.noneYet")}
           </p>
         )}
 
@@ -262,7 +261,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
                   <DeviceTypeBadge deviceType={deviceTypeOf(device)} />
                   {device.is_demo_location && (
                     <span className="rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-warn">
-                      Demo location
+                      {t("sensorManager.demoLocationTag")}
                     </span>
                   )}
                 </div>
@@ -272,23 +271,23 @@ export default function SensorLocationManager({ role, registry }: Props) {
                 onClick={() => openEdit(device.device_id)}
                 className="shrink-0 rounded-lg border border-border px-2 py-1 text-[10px] font-bold text-foreground hover:bg-secondary"
               >
-                Edit
+                {t("common.edit")}
               </button>
             </div>
             <p className="mt-1 text-[10px] text-muted-foreground">
               {device.latitude != null && device.longitude != null
                 ? `${device.latitude.toFixed(5)}, ${device.longitude.toFixed(5)}`
-                : "No coordinates — not shown on the map"}
+                : t("sensorManager.noCoords")}
               {device.location_description ? ` · ${device.location_description}` : ""}
             </p>
             {device.is_demo_location && (
-              <p className="text-[10px] font-semibold text-warn">
-                DEMO / SIMULATION LOCATION — not a physical installation.
-              </p>
+              <p className="text-[10px] font-semibold text-warn">{t("sensor.demoLocationTitle")}</p>
             )}
             <p className="text-[10px] text-muted-foreground">
-              {device.is_active ? "Active" : "Inactive"} · location updated{" "}
-              {formatAge(device.last_location_at)}
+              {device.is_active ? t("common.active") : t("common.inactive")} ·{" "}
+              {t("sensorManager.locationUpdated", {
+                age: formatLocalizedAge(device.last_location_at, t),
+              })}
             </p>
           </div>
         ))}
@@ -300,19 +299,21 @@ export default function SensorLocationManager({ role, registry }: Props) {
           onClick={openNew}
           className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-info/40 bg-info/10 py-2 text-[11px] font-bold text-info"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add sensor location
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t("sensorManager.add")}
         </button>
       )}
 
       {mode && (
         <div className="space-y-2 rounded-xl border border-info/30 bg-info/5 p-3">
           <p className="text-[11px] font-bold text-foreground">
-            {mode.kind === "new" ? "New sensor location" : `Edit ${mode.deviceId}`}
+            {mode.kind === "new"
+              ? t("sensorManager.newTitle")
+              : t("sensorManager.editTitle", { id: mode.deviceId })}
           </p>
 
           <div className="space-y-1.5">
             <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Device ID
+              {t("sensorManager.deviceId")}
             </label>
             <input
               type="text"
@@ -326,7 +327,9 @@ export default function SensorLocationManager({ role, registry }: Props) {
             />
             {mode.kind === "new" && suggestions.length > 0 && (
               <div className="flex flex-wrap gap-1">
-                <span className="text-[10px] text-muted-foreground">Reporting now:</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {t("sensorManager.reportingNow")}
+                </span>
                 {suggestions.slice(0, 6).map((id) => (
                   <button
                     key={id}
@@ -349,7 +352,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
 
           <div className="space-y-1.5">
             <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Display name
+              {t("sensorManager.displayName")}
             </label>
             <input
               type="text"
@@ -364,7 +367,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
 
           <div className="space-y-1.5">
             <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Device type
+              {t("sensorManager.deviceType")}
             </label>
             <div className="grid grid-cols-2 gap-1.5">
               {(["simulated", "physical"] as const).map((type) => (
@@ -379,21 +382,23 @@ export default function SensorLocationManager({ role, registry }: Props) {
                       : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {type}
+                  {type === "simulated"
+                    ? t("sensorManager.simulated")
+                    : t("sensorManager.physical")}
                 </button>
               ))}
             </div>
             <p className="text-[10px] leading-relaxed text-muted-foreground">
               {form.device_type === "simulated"
-                ? "Renode / Cloud Simulation device with no hardware behind it. Its position is stored as a DEMO / SIMULATION LOCATION."
-                : "A real installed sensor at a surveyed position. Enable this only once hardware is actually deployed."}
+                ? t("sensorManager.simTypeNote")
+                : t("sensorManager.physTypeNote")}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-1.5">
             <div className="space-y-1">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Latitude
+                {t("sensorManager.latitude")}
               </label>
               <input
                 type="text"
@@ -408,7 +413,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
             </div>
             <div className="space-y-1">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Longitude
+                {t("sensorManager.longitude")}
               </label>
               <input
                 type="text"
@@ -428,12 +433,12 @@ export default function SensorLocationManager({ role, registry }: Props) {
             onClick={() => setPickerOpen(true)}
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-[11px] font-bold text-foreground hover:bg-secondary"
           >
-            <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> Pick on map
+            <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {t("sensorManager.pickOnMap")}
           </button>
 
           <div className="space-y-1.5">
             <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Location description
+              {t("sensorManager.locationDescription")}
             </label>
             <input
               type="text"
@@ -451,16 +456,16 @@ export default function SensorLocationManager({ role, registry }: Props) {
 
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-2.5 py-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-foreground">Active</p>
-              <p className="text-[10px] text-muted-foreground">
-                Inactive devices keep their readings but are not plotted.
+              <p className="text-[11px] font-semibold text-foreground">
+                {t("sensorManager.activeLabel")}
               </p>
+              <p className="text-[10px] text-muted-foreground">{t("sensorManager.activeHint")}</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={form.is_active}
-              aria-label="Device active"
+              aria-label={t("sensorManager.activeLabel")}
               onClick={() => setForm((current) => ({ ...current, is_active: !current.is_active }))}
               className={`flex h-8 w-12 shrink-0 items-center rounded-full border px-1 transition-colors ${
                 form.is_active ? "border-safe/50 bg-safe/30" : "border-border bg-background/60"
@@ -471,7 +476,7 @@ export default function SensorLocationManager({ role, registry }: Props) {
                   form.is_active ? "translate-x-4" : "translate-x-0"
                 }`}
               >
-                {form.is_active ? "ON" : "OFF"}
+                {form.is_active ? t("common.on") : t("common.off")}
               </span>
             </button>
           </div>
@@ -489,23 +494,21 @@ export default function SensorLocationManager({ role, registry }: Props) {
               disabled={saving}
               className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-black uppercase tracking-wider text-primary-foreground disabled:opacity-60"
             >
-              {saving ? "Saving…" : "Save location"}
+              {saving ? t("common.saving") : t("sensorManager.saveLocation")}
             </button>
             <button
               type="button"
               onClick={closeForm}
               className="rounded-xl border border-border px-3 py-2.5 text-xs font-bold text-muted-foreground"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>
       )}
 
       <p className="text-[10px] leading-relaxed text-muted-foreground/80">
-        Coordinates are validated (-90…90, -180…180) and enforced again by the database. Writes are
-        authorised by your owner role on the server; the registry is read-only for viewers. A
-        simulated device is always a DEMO / SIMULATION LOCATION and is drawn with a dashed marker.
+        {t("sensorManager.footerPolicy")}
       </p>
 
       <LocationPickerModal

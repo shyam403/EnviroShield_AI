@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "name": "EnviroShield AI flood telemetry contract",
+  "description": "Single JSON contract shared by Zephyr firmware, Renode serial bridge, backend and Supabase flood_telemetry. Every component sends or accepts exactly these field names and units.",
+  "station": {
+    "station_id": "string, 1-128 chars, e.g. ENVIRO-001",
+    "latitude": "number, -90..90, station coordinate not phone GPS",
+    "longitude": "number, -180..180, station coordinate not phone GPS"
+  },
+  "timestamp_field": "sensor_timestamp",
+  "fields": {
+    "rainfall_intensity_mm_h": { "unit": "mm/h", "min": 0, "max": 500, "required": true, "provenance": "simulated_direct_sensor" },
+    "rainfall_24h_mm": { "unit": "mm", "min": 0, "max": 2000, "required": false, "provenance": "derived" },
+    "rainfall_72h_mm": { "unit": "mm", "min": 0, "max": 4000, "required": false, "provenance": "derived" },
+    "river_water_level_m": { "unit": "m", "min": 0, "max": 30, "required": true, "provenance": "simulated_direct_sensor" },
+    "water_level_rise_rate_m_h": { "unit": "m/h", "min": -5, "max": 10, "required": false, "provenance": "derived" },
+    "river_discharge_m3_s": { "unit": "m3/s", "min": 0, "max": 10000, "required": false, "provenance": "derived" },
+    "soil_moisture_pct": { "unit": "%", "min": 0, "max": 100, "required": true, "provenance": "simulated_direct_sensor" },
+    "reservoir_level_m": { "unit": "m", "min": 0, "max": 50, "required": true, "provenance": "simulated_direct_sensor" },
+    "reservoir_inflow_m3_s": { "unit": "m3/s", "min": 0, "max": 5000, "required": false, "provenance": "derived" },
+    "reservoir_outflow_m3_s": { "unit": "m3/s", "min": 0, "max": 5000, "required": false, "provenance": "derived" }
+  },
+  "provenance_categories": {
+    "simulated_direct_sensor": "Direct reading from the Renode virtual sensor model or owner cloud simulation. Not physical hardware.",
+    "derived": "Calculated from simulated/measured readings (for example 24 h rain accumulation or rise rate).",
+    "external_weather": "External weather/hydrological source, when connected. Not used by the default simulation."
+  },
+  "json_example": {
+    "station_id": "ENVIRO-001",
+    "station_name": "Godavari Basin river gauge (simulated)",
+    "mode": "AUTO",
+    "rainfall_intensity_mm_h": 42.5,
+    "rainfall_24h_mm": 118.0,
+    "rainfall_72h_mm": 214.5,
+    "river_water_level_m": 6.42,
+    "water_level_rise_rate_m_h": 0.18,
+    "river_discharge_m3_s": 1850,
+    "soil_moisture_pct": 78,
+    "reservoir_level_m": 12.8,
+    "reservoir_inflow_m3_s": 620,
+    "reservoir_outflow_m3_s": 450,
+    "latitude": 16.9891,
+    "longitude": 82.2475,
+    "sensor_timestamp": "2026-12-19T10:00:00.000Z",
+    "simulation": true,
+    "risk_level": "HIGH",
+    "provenance": {
+      "rainfall_intensity_mm_h": "simulated_direct_sensor",
+      "rainfall_24h_mm": "derived",
+      "rainfall_72h_mm": "derived",
+      "river_water_level_m": "simulated_direct_sensor",
+      "water_level_rise_rate_m_h": "derived",
+      "river_discharge_m3_s": "derived",
+      "soil_moisture_pct": "simulated_direct_sensor",
+      "reservoir_level_m": "simulated_direct_sensor",
+      "reservoir_inflow_m3_s": "derived",
+      "reservoir_outflow_m3_s": "derived"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+Source: National Remote Sensing Centre (NRSC), ISRO
+Title: Satellite based Analysis on Godavari Floods - Flood Mapping & Monitoring in Andhra Pradesh State, 06.08.2022
+URL: https://www.nrsc.gov.in/sites/default/files/pdf/DMSP/Satellitebasedanalysis-Godavarifloods-APReport-06.08.2022.pdf
+Retrieved: 2026-12-19 by web text extraction. The server returned HTTP 404 to a direct PDF download on the same date.
+
+Extract (report pages 13 and 20):
+
+Page 13, section 4.3 Monitoring of Water Level Gauge stations along Godavari River:
+"Figure 7(b) below indicate that the Water level has reached above Danger Level (16.08m) on 16 th July 22 and is raised to 17.29m till 16 th July 2022 and is continued beyond danger level at Dowlaiswaram till 19 th July 2022. (Source: CWC)"
+
+Page 20, section 7.1 Analysis of Flood Inundation areas:
+"A Total of ~ 87843Ha is under flood inundation in 3 districts and majority area is in East Godavari (41485ha) and West Godavari districts (38052Ha)."
+Table 2 lists EAST GODAVARI: Inundated Area 41485 ha; Area Under Rain Inundation / Standing Water etc. 133439 ha; Total Area Inundated 174923 ha.

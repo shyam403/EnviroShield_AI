@@ -1,14 +1,16 @@
-"""EnviroShield AI serial bridge.
+"""EnviroShield AI flood serial bridge.
 
-Renode UART socket -> validated telemetry -> Supabase (secure RPC ingestion).
+Renode UART socket -> validated flood telemetry -> Supabase (secure RPC ingestion).
 
 The bridge is the only component that holds the device-ingestion secret. It is
 read from the local environment file (renode/.env) and is never built into the
 web bundle or the Android APK.
 
-Every reading is uploaded with a stable ingest key, so a retry after a network
-failure is stored at most once. Failed uploads are spooled to a local JSONL file
-and retried with backoff; nothing is invented when a reading is missing.
+Only the flood-only contract in shared/flood_telemetry_contract.json is
+accepted and transmitted. Every reading is uploaded with a stable ingest key, so
+a retry after a network failure is stored at most once. Failed uploads are
+spooled to a local JSONL file and retried with backoff; missing readings stay
+NULL and are never invented.
 """
 
 import json
@@ -50,30 +52,50 @@ COMMAND_PORT = int(os.getenv("BRIDGE_COMMAND_PORT", "3002"))
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")
-DEVICE_ID = os.getenv("DEVICE_ID", "ENVIRO-001")
+STATION_ID = os.getenv("STATION_ID") or os.getenv("DEVICE_ID", "ENVIRO-001")
+STATION_NAME = os.getenv("STATION_NAME", "Godavari Basin river gauge (simulated)")
 DEVICE_SECRET = os.getenv("DEVICE_INGEST_SECRET", "")
 SIMULATION = os.getenv("DEVICE_SIMULATION", "true").lower() not in ("0", "false", "no")
 SPOOL_PATH = Path(os.getenv("BRIDGE_SPOOL_PATH", str(BASE_DIR / ".bridge-spool.jsonl")))
 COMMAND_POLL_SECONDS = float(os.getenv("BRIDGE_COMMAND_POLL_SECONDS", "2"))
 HTTP_TIMEOUT = float(os.getenv("BRIDGE_HTTP_TIMEOUT", "10"))
-
-# The firmware re-prints the same four values every 2 s. Re-uploading an
-# identical snapshot floods the table and lets a Renode value that did not
-# change overwrite a newer owner CLOUD SIMULATION reading. Identical readings
-# are therefore re-sent only as a keepalive, which also keeps the newest row
-# inside the app's 2-minute STALE window.
 KEEPALIVE_SECONDS = float(os.getenv("BRIDGE_KEEPALIVE_SECONDS", "30"))
-# Do not repeat the "held" notice for every suppressed frame.
 HOLD_LOG_SECONDS = 30.0
-
-# Optional local backend mirror (legacy). Disabled unless configured.
 TELEMETRY_BACKEND = os.getenv("TELEMETRY_BACKEND", "").strip()
+
+# Default station coordinates (Kakinada District / Godavari Basin demo position).
+DEFAULT_LATITUDE = float(os.getenv("STATION_LATITUDE", "16.9891"))
+DEFAULT_LONGITUDE = float(os.getenv("STATION_LONGITUDE", "82.2475"))
+
+FIELDS = (
+    ("rainfall_intensity_mm_h", 0.0, 500.0, True),
+    ("rainfall_24h_mm", 0.0, 2000.0, False),
+    ("rainfall_72h_mm", 0.0, 4000.0, False),
+    ("river_water_level_m", 0.0, 30.0, True),
+    ("water_level_rise_rate_m_h", -5.0, 10.0, False),
+    ("river_discharge_m3_s", 0.0, 10000.0, False),
+    ("soil_moisture_pct", 0.0, 100.0, True),
+    ("reservoir_level_m", 0.0, 50.0, True),
+    ("reservoir_inflow_m3_s", 0.0, 5000.0, False),
+    ("reservoir_outflow_m3_s", 0.0, 5000.0, False),
+)
+
+PROVENANCE_DEFAULT = {
+    "rainfall_intensity_mm_h": "simulated_direct_sensor",
+    "rainfall_24h_mm": "derived",
+    "rainfall_72h_mm": "derived",
+    "river_water_level_m": "simulated_direct_sensor",
+    "water_level_rise_rate_m_h": "derived",
+    "river_discharge_m3_s": "derived",
+    "soil_moisture_pct": "simulated_direct_sensor",
+    "reservoir_level_m": "simulated_direct_sensor",
+    "reservoir_inflow_m3_s": "derived",
+    "reservoir_outflow_m3_s": "derived",
+}
 
 sock = None
 sock_lock = threading.Lock()
 spool_lock = threading.Lock()
-
-# Deduplication state: signature of the last successfully stored reading.
 last_upload_signature = None
 last_upload_at = 0.0
 last_hold_log = 0.0
@@ -116,7 +138,6 @@ def rpc(function_name: str, payload: dict) -> tuple[int, object]:
 
 def connect_to_renode() -> None:
     global sock, renode_connect_failures
-
     while True:
         try:
             if sock is not None:
@@ -125,7 +146,6 @@ def connect_to_renode() -> None:
                 except OSError:
                     pass
                 sock = None
-
             if renode_connect_failures == 0:
                 log(f"Attempting to connect to Renode on {RENODE_HOST}:{RENODE_PORT}")
             new_sock = socket.create_connection((RENODE_HOST, RENODE_PORT), timeout=2)
@@ -135,7 +155,6 @@ def connect_to_renode() -> None:
             log(f"Connected to Renode on {RENODE_HOST}:{RENODE_PORT}")
             return
         except OSError:
-            # Keep retrying quietly: a wall of identical lines hides real errors.
             renode_connect_failures += 1
             if renode_connect_failures == 1 or renode_connect_failures % 30 == 0:
                 log(
@@ -147,12 +166,6 @@ def connect_to_renode() -> None:
 
 
 def send_to_renode(payload: bytes) -> bool:
-    """Best-effort write to Renode.
-
-    Reconnection is owned by the reader loop. Reconnecting here while holding
-    sock_lock used to block the reader (which needs the same lock) and stall all
-    telemetry until Renode came back.
-    """
     with sock_lock:
         current = sock
         if current is None:
@@ -166,60 +179,82 @@ def send_to_renode(payload: bytes) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Telemetry validation + upload
+# Flood telemetry validation + upload
 # ---------------------------------------------------------------------------
 
-def _number(payload: dict, *names: str):
-    for name in names:
-        if name in payload and payload[name] is not None:
-            value = payload[name]
-            if isinstance(value, bool):
-                return None
-            try:
-                return float(value)
-            except (TypeError, ValueError):
-                return None
-    return None
+def _number(payload: dict, name: str):
+    if name not in payload or payload[name] is None:
+        return None
+    value = payload[name]
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def build_reading(payload: dict) -> dict | None:
-    """Validate one Renode reading. Returns None when it must not be uploaded."""
+    """Validate one Renode flood reading. Returns None when it must not be uploaded."""
     if not isinstance(payload, dict):
         return None
-
-    water = _number(payload, "water_distance_cm", "waterLevel")
-    earthquake = _number(payload, "earthquake_level", "earthquakeLevel")
-    air = _number(payload, "air_quality", "airQuality")
-    water_quality = _number(payload, "water_quality", "waterQuality")
-
-    if None in (water, earthquake, air, water_quality):
-        log(f"REJECTED reading: missing required sensor fields: {json.dumps(payload)[:200]}")
+    if "earthquake_level" in payload or "air_quality" in payload or "water_quality" in payload:
+        log("REJECTED reading: obsolete pollution/earthquake telemetry is not accepted")
         return None
 
-    ranges = (
-        ("water_distance_cm", water, 0, 200),
-        ("earthquake_level", earthquake, 0, 100),
-        ("air_quality", air, 0, 100),
-        ("water_quality", water_quality, 0, 100),
-    )
-    for name, value, minimum, maximum in ranges:
+    station_id = str(payload.get("station_id") or STATION_ID).strip()[:128]
+    if not station_id:
+        log("REJECTED reading: empty station_id")
+        return None
+
+    reading = {
+        "station_id": station_id,
+        "station_name": str(payload.get("station_name") or STATION_NAME)[:128],
+        "mode": str(payload.get("mode") or "AUTO").upper()[:32],
+        "simulation": SIMULATION,
+        "provenance": dict(PROVENANCE_DEFAULT),
+    }
+    if isinstance(payload.get("provenance"), dict):
+        for key, value in payload["provenance"].items():
+            if key in PROVENANCE_DEFAULT and value in (
+                "simulated_direct_sensor",
+                "derived",
+                "external_weather",
+            ):
+                reading["provenance"][key] = value
+
+    for name, minimum, maximum, required in FIELDS:
+        value = _number(payload, name)
+        if value is None:
+            if required:
+                log(f"REJECTED reading: missing required flood field {name}")
+                return None
+            reading[name] = None
+            continue
         if not (minimum <= value <= maximum):
             log(f"REJECTED reading: {name}={value} outside {minimum}-{maximum}")
             return None
+        reading[name] = value
 
-    device_id = str(payload.get("device_id") or DEVICE_ID).strip()[:128]
-    if not device_id:
-        log("REJECTED reading: empty device_id")
+    latitude = _number(payload, "latitude")
+    longitude = _number(payload, "longitude")
+    if (latitude is None) != (longitude is None):
+        log("REJECTED reading: latitude and longitude must be supplied together")
         return None
+    if latitude is None:
+        latitude, longitude = DEFAULT_LATITUDE, DEFAULT_LONGITUDE
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        log("REJECTED reading: station coordinate outside range")
+        return None
+    reading["latitude"] = latitude
+    reading["longitude"] = longitude
 
-    recorded_at = payload.get("recorded_at") or payload.get("timestamp") or payload.get("created_at")
+    recorded_at = payload.get("sensor_timestamp") or payload.get("recorded_at") or payload.get("timestamp")
     if recorded_at:
         try:
             parsed = datetime.fromisoformat(str(recorded_at).replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=timezone.utc)
-            # Reject timestamps that cannot be the current simulation run.
-            # A reading cannot be from the future by more than a clock skew.
             if parsed > datetime.now(timezone.utc) + timedelta(minutes=5):
                 recorded_at = None
             else:
@@ -227,38 +262,39 @@ def build_reading(payload: dict) -> dict | None:
         except ValueError:
             log(f"REJECTED timestamp {recorded_at!r}; using receive time")
             recorded_at = None
-
-    return {
-        "device_id": device_id,
-        "ingest_key": str(payload.get("ingest_key") or uuid.uuid4()),
-        "water_distance_cm": water,
-        "earthquake_level": earthquake,
-        "air_quality": air,
-        "water_quality": water_quality,
-        "mode": str(payload.get("mode") or "AUTO").upper()[:32],
-        "recorded_at": recorded_at,
-        "simulation": SIMULATION,
-    }
+    if not recorded_at:
+        recorded_at = datetime.now(timezone.utc).isoformat()
+    reading["sensor_timestamp"] = recorded_at
+    reading["ingest_key"] = str(payload.get("ingest_key") or uuid.uuid4())
+    return reading
 
 
 def upload_reading(reading: dict) -> tuple[bool, str]:
     global last_hold_log
 
     payload = {
-        "p_device_id": reading["device_id"],
+        "p_station_id": reading["station_id"],
         "p_secret": DEVICE_SECRET,
         "p_ingest_key": reading["ingest_key"],
-        "p_water_distance_cm": reading["water_distance_cm"],
-        "p_earthquake_level": reading["earthquake_level"],
-        "p_air_quality": reading["air_quality"],
-        "p_water_quality": reading["water_quality"],
+        "p_rainfall_intensity_mm_h": reading["rainfall_intensity_mm_h"],
+        "p_rainfall_24h_mm": reading["rainfall_24h_mm"],
+        "p_rainfall_72h_mm": reading["rainfall_72h_mm"],
+        "p_river_water_level_m": reading["river_water_level_m"],
+        "p_water_level_rise_rate_m_h": reading["water_level_rise_rate_m_h"],
+        "p_river_discharge_m3_s": reading["river_discharge_m3_s"],
+        "p_soil_moisture_pct": reading["soil_moisture_pct"],
+        "p_reservoir_level_m": reading["reservoir_level_m"],
+        "p_reservoir_inflow_m3_s": reading["reservoir_inflow_m3_s"],
+        "p_reservoir_outflow_m3_s": reading["reservoir_outflow_m3_s"],
+        "p_latitude": reading["latitude"],
+        "p_longitude": reading["longitude"],
+        "p_sensor_timestamp": reading["sensor_timestamp"],
         "p_mode": reading["mode"],
+        "p_provenance": reading["provenance"],
     }
-    if reading.get("recorded_at"):
-        payload["p_recorded_at"] = reading["recorded_at"]
 
     try:
-        status, result = rpc("ingest_telemetry", payload)
+        status, result = rpc("ingest_flood_telemetry", payload)
     except Exception as exc:  # noqa: BLE001 - transport failures are retried
         return False, str(exc)
 
@@ -266,16 +302,12 @@ def upload_reading(reading: dict) -> tuple[bool, str]:
         return False, f"HTTP {status}"
 
     row = result if isinstance(result, dict) else (result[0] if result else {})
-
-    # The database suppresses device rows while an owner CLOUD SIMULATION
-    # snapshot is fresh. That is a deliberate outcome, not a failure: do not
-    # spool it and do not retry it forever.
     if isinstance(row, dict) and row.get("accepted") is False:
         now = time.monotonic()
         if now - last_hold_log > HOLD_LOG_SECONDS:
             last_hold_log = now
             log(
-                f"HELD {reading['device_id']} water={reading['water_distance_cm']}cm: "
+                f"HELD {reading['station_id']} level={reading['river_water_level_m']}m: "
                 f"owner CLOUD SIMULATION active until {row.get('held_until')}; reading not stored"
             )
         return True, "held (owner CLOUD SIMULATION active)"
@@ -285,8 +317,9 @@ def upload_reading(reading: dict) -> tuple[bool, str]:
 
     label = "duplicate (already stored)" if row.get("duplicate") else "stored"
     log(
-        f"UPLOAD OK {reading['device_id']} water={reading['water_distance_cm']}cm "
-        f"flood={row.get('flood_risk')} sim={row.get('simulation')} -> {label} id={row.get('id')}"
+        f"UPLOAD OK {reading['station_id']} level={reading['river_water_level_m']}m "
+        f"rain={reading['rainfall_intensity_mm_h']}mm/h risk={row.get('risk_level')} "
+        f"sim={row.get('simulation')} -> {label} id={row.get('id')}"
     )
     return True, label
 
@@ -299,12 +332,10 @@ def spool_append(reading: dict) -> None:
 
 
 def spool_drain() -> None:
-    """Retry spooled readings oldest-first. Keeps the ingest key, so no duplicates."""
     with spool_lock:
         if not SPOOL_PATH.exists():
             return
         lines = [line for line in SPOOL_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
-
     if not lines:
         SPOOL_PATH.unlink(missing_ok=True)
         return
@@ -335,7 +366,7 @@ def forward_to_local_backend(reading: dict) -> None:
     try:
         request = urllib.request.Request(
             TELEMETRY_BACKEND,
-            json.dumps({**reading, "source": "renode", "timestamp": reading.get("recorded_at")}).encode("utf-8"),
+            json.dumps({**reading, "source": "renode"}).encode("utf-8"),
             {"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(request, timeout=2) as response:
@@ -346,18 +377,14 @@ def forward_to_local_backend(reading: dict) -> None:
 
 def reading_signature(reading: dict) -> tuple:
     return (
-        reading["device_id"],
+        reading["station_id"],
         reading["mode"],
-        float(reading["water_distance_cm"]),
-        float(reading["earthquake_level"]),
-        float(reading["air_quality"]),
-        float(reading["water_quality"]),
+        tuple(float(reading.get(name) or 0.0) for name, _, _, _ in FIELDS),
     )
 
 
 def forward_telemetry(line: str) -> None:
     global last_upload_signature, last_upload_at
-
     try:
         payload = json.loads(line)
     except json.JSONDecodeError:
@@ -369,15 +396,16 @@ def forward_telemetry(line: str) -> None:
         return
 
     log(
-        f"RX {reading['device_id']} water={reading['water_distance_cm']}cm "
-        f"quake={reading['earthquake_level']} air={reading['air_quality']} waterQ={reading['water_quality']}"
+        f"RX {reading['station_id']} level={reading['river_water_level_m']}m "
+        f"rain={reading['rainfall_intensity_mm_h']}mm/h soil={reading['soil_moisture_pct']}% "
+        f"reservoir={reading['reservoir_level_m']}m"
     )
 
     signature = reading_signature(reading)
     since_last = time.monotonic() - last_upload_at
     if signature == last_upload_signature and since_last < KEEPALIVE_SECONDS:
         log(
-            f"UNCHANGED {reading['device_id']} water={reading['water_distance_cm']}cm; "
+            f"UNCHANGED {reading['station_id']} level={reading['river_water_level_m']}m; "
             f"no upload ({since_last:.0f}s since last, keepalive {KEEPALIVE_SECONDS:.0f}s)"
         )
         return
@@ -409,6 +437,23 @@ def spool_worker() -> None:
 # Cloud command queue (owner app -> bridge -> Renode)
 # ---------------------------------------------------------------------------
 
+def _set_command(payload: dict) -> tuple[bool, str]:
+    try:
+        rain = int(round(float(payload["rainfall_intensity_mm_h"]) * 10))
+        level = int(round(float(payload["river_water_level_m"]) * 100))
+        soil = int(round(float(payload["soil_moisture_pct"])))
+        res = int(round(float(payload["reservoir_level_m"]) * 100))
+        rise = int(round(float(payload.get("water_level_rise_rate_m_h", 0)) * 100))
+    except (KeyError, TypeError, ValueError):
+        return False, "invalid flood set payload"
+    if not (0 <= rain <= 5000 and 0 <= level <= 3000 and 0 <= soil <= 100 and 0 <= res <= 5000):
+        return False, "flood value outside allowed range"
+    if not (-500 <= rise <= 1000):
+        return False, "rise rate outside allowed range"
+    sent = send_to_renode(f"CMD:SET:{rain}:{level}:{soil}:{res}:{rise}\n".encode("utf-8"))
+    return sent, "set forwarded" if sent else "Renode socket not connected"
+
+
 def execute_command(command: dict) -> tuple[bool, str]:
     action = command.get("action")
     payload = command.get("payload") or {}
@@ -421,22 +466,14 @@ def execute_command(command: dict) -> tuple[bool, str]:
         return sent, "mode forwarded" if sent else "Renode socket not connected"
 
     if action == "set":
-        try:
-            water = int(payload["water_distance_cm"])
-            earth = int(payload["earthquake_level"])
-            air = int(payload["air_quality"])
-            waterq = int(payload["water_quality"])
-        except (KeyError, TypeError, ValueError):
-            return False, "invalid set payload"
-        if not (0 <= water <= 200 and 0 <= earth <= 100 and 0 <= air <= 100 and 0 <= waterq <= 100):
-            return False, "value outside allowed range"
-        sent = send_to_renode(f"CMD:SET:{water}:{earth}:{air}:{waterq}\n".encode("utf-8"))
-        return sent, "set forwarded" if sent else "Renode socket not connected"
+        return _set_command(payload)
 
     if action == "scenario":
         scenario = str(payload.get("scenario", "")).lower()
-        if scenario == "high_flood_risk":
+        if scenario in ("high_flood_risk", "flood", "flood_high"):
             sent = send_to_renode(b"CMD:SCENARIO:FLOOD\n")
+        elif scenario in ("reservoir_surge", "reservoir"):
+            sent = send_to_renode(b"CMD:SCENARIO:RESERVOIR\n")
         elif scenario == "normal":
             sent = send_to_renode(b"CMD:SCENARIO:NORMAL\n")
         else:
@@ -452,20 +489,19 @@ def command_worker() -> None:
         try:
             status, result = rpc(
                 "claim_simulation_command",
-                {"p_device_id": DEVICE_ID, "p_secret": DEVICE_SECRET},
+                {"p_device_id": STATION_ID, "p_secret": DEVICE_SECRET},
             )
             if status >= 300 or not result:
                 continue
             command = result if isinstance(result, dict) else result[0]
             if not command or not command.get("id"):
                 continue
-
             log(f"CLOUD COMMAND {command.get('action')} {json.dumps(command.get('payload'))[:200]}")
             ok, detail = execute_command(command)
             rpc(
                 "finish_simulation_command",
                 {
-                    "p_device_id": DEVICE_ID,
+                    "p_device_id": STATION_ID,
                     "p_secret": DEVICE_SECRET,
                     "p_id": command["id"],
                     "p_status": "done" if ok else "failed",
@@ -488,7 +524,6 @@ class CommandHandler(BaseHTTPRequestHandler):
             return
         content_length = int(self.headers.get("Content-Length", "0"))
         post_data = self.rfile.read(content_length)
-
         try:
             cmd = json.loads(post_data.decode("utf-8"))
         except json.JSONDecodeError:
@@ -508,21 +543,17 @@ class CommandHandler(BaseHTTPRequestHandler):
             else:
                 success = send_to_renode(f"CMD:MODE:{mode_val}\n".encode("utf-8"))
         elif action == "set":
-            try:
-                water = int(cmd.get("water_distance_cm", 28))
-                earth = int(cmd.get("earthquake_level", 12))
-                air = int(cmd.get("air_quality", 74))
-                waterq = int(cmd.get("water_quality", 88))
-                if not (0 <= water <= 200 and 0 <= earth <= 100 and 0 <= air <= 100 and 0 <= waterq <= 100):
-                    recognized = False
-                else:
-                    success = send_to_renode(f"CMD:SET:{water}:{earth}:{air}:{waterq}\n".encode("utf-8"))
-            except (TypeError, ValueError):
+            ok, detail = _set_command(cmd)
+            if not ok and detail != "Renode socket not connected":
                 recognized = False
+            else:
+                success = ok
         elif action == "scenario":
             scenario = cmd.get("scenario")
-            if scenario == "high_flood_risk":
+            if scenario in ("high_flood_risk", "flood", "flood_high"):
                 success = send_to_renode(b"CMD:SCENARIO:FLOOD\n")
+            elif scenario in ("reservoir_surge", "reservoir"):
+                success = send_to_renode(b"CMD:SCENARIO:RESERVOIR\n")
             elif scenario == "normal":
                 success = send_to_renode(b"CMD:SCENARIO:NORMAL\n")
             else:
@@ -570,8 +601,6 @@ def read_from_renode():
                 buffer = ""
                 continue
 
-            # Read through a local reference: another thread may clear `sock`
-            # between the check above and the read.
             data = current.recv(4096)
             if not data:
                 log("Renode closed the socket. Reconnecting...")
@@ -600,7 +629,7 @@ def read_from_renode():
 
 
 if __name__ == "__main__":
-    log(f"Starting EnviroShield serial bridge for {DEVICE_ID} (simulation={SIMULATION})")
+    log(f"Starting EnviroShield FLOOD serial bridge for {STATION_ID} (simulation={SIMULATION})")
     if not SUPABASE_URL or not SUPABASE_KEY:
         log("WARNING: SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY missing; cloud upload disabled")
     if not DEVICE_SECRET:

@@ -1,0 +1,198 @@
+{
+  "study_area": "Undivided East Godavari district (pre-2022 reorganisation), Andhra Pradesh, India",
+  "study_area_note": "The historical flood records and the 2020 Godavari Flood Contingency Plan cover undivided East Godavari. In 2022 the area was split into Kakinada, East Godavari and Dr B R Ambedkar Konaseema districts, with some areas moved to other districts. Town predictions use the shared district flood labels. No town-level daily flood label dataset was found.",
+  "model_scope_note": "Each town estimate applies the district-trained flood model to town-specific rainfall, temperature, humidity and soil-moisture inputs from Open-Meteo. River discharge is the shared GloFAS forecast at Dowlaiswaram. These are relative town indicators from one district model, not separately trained or validated town models.",
+  "coordinate_source": {
+    "name": "OpenStreetMap Nominatim",
+    "url": "https://nominatim.openstreetmap.org/",
+    "licence": "OpenStreetMap contributors, ODbL 1.0",
+    "retrieved_on": "2026-12-19"
+  },
+  "locations": [
+    {
+      "id": "kakinada",
+      "name": "Kakinada",
+      "current_district": "Kakinada district",
+      "lat": 16.9437385,
+      "lng": 82.2350607,
+      "osm_display_name": "Kakinada, Kakinada Urban Mandal, Kakinada District, Andhra Pradesh, 533001, India",
+      "context": "The 2020 Godavari Flood Contingency Plan names Kakinada as the district headquarters and notes that the Coringa branch of the Godavari joins the sea near Kakinada.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "APSDMA's 2024 floods memorandum records 16 affected mandals, 45 villages, 4 towns and 27,740 affected people in Kakinada district, with 509 houses fully damaged and 8,777 partially damaged or submerged.",
+          "source_id": "APSDMA_MEMO_2024"
+        },
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "The same memorandum records 79 major and 110 minor breaches in the Yeleru Irrigation channel system and the Pithapuram Branch Canal in the Kakinada district area.",
+          "source_id": "APSDMA_MEMO_2024"
+        }
+      ]
+    },
+    {
+      "id": "rajamahendravaram",
+      "name": "Rajamahendravaram",
+      "current_district": "East Godavari district",
+      "lat": 17.0050454,
+      "lng": 81.7804732,
+      "osm_display_name": "Rajamahendravaram, Rajamahendravaram Urban Mandal, East Godavari District, Andhra Pradesh, 533101, India",
+      "context": "Rajamahendravaram is upstream of the S.A.C. Barrage at Dowlaiswaram. The CWC flood reports for 2019, 2020 and 2022 use the Dowlaiswaram gauge in East Godavari district.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2019_08",
+          "fact": "The 2020 Flood Contingency Plan lists Alcot Gardens, Rajahmundry (K.M. 4.000 to 5.000 of the Akhanda Godavari Left Flood Bank) as a vulnerable point. The plan also requires the municipality to light the Godavari bund in Rajamahendravaram town limits during floods.",
+          "source_id": "GODAVARI_PLAN_2020"
+        },
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The plan lists the Akhanda Godavari Left Bank reach at Rajahmundry (K.M. 9.600) and the Rajamahendravaram Revenue Division and Irrigation Sub-Division in the flood warning setup.",
+          "source_id": "GODAVARI_PLAN_2020"
+        }
+      ]
+    },
+    {
+      "id": "amalapuram",
+      "name": "Amalapuram",
+      "current_district": "Dr B R Ambedkar Konaseema district",
+      "lat": 16.5777179,
+      "lng": 82.0032621,
+      "osm_display_name": "Amalapuram, Amalapuram Mandal, Dr. B.R. Ambedkar Konaseema District, Andhra Pradesh, 533201, India",
+      "context": "Amalapuram lies in the Godavari delta. The 2020 plan names it as a Revenue Division and Irrigation Sub-Division in undivided East Godavari. It is now in Dr B R Ambedkar Konaseema district.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "APSDMA's 2024 floods memorandum records 15 affected mandals, 26 villages and 108,990 affected people in Dr B R Ambedkar Konaseema district, with 14 houses fully damaged and 19 partially damaged or submerged.",
+          "source_id": "APSDMA_MEMO_2024"
+        },
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The 2020 Godavari Flood Contingency Plan lists the Amalapuram Revenue Division, Irrigation Sub-Division, Drains Sub-Division and Deputy Superintendent of Police office in the undivided East Godavari flood response setup.",
+          "source_id": "GODAVARI_PLAN_2020"
+        }
+      ]
+    },
+    {
+      "id": "ramachandrapuram",
+      "name": "Ramachandrapuram",
+      "current_district": "Dr B R Ambedkar Konaseema district",
+      "lat": 16.8338968,
+      "lng": 82.0311328,
+      "osm_display_name": "Ramachandrapuram, Ramachandrapuram Mandal, Dr. B.R. Ambedkar Konaseema District, Andhra Pradesh, India",
+      "context": "Ramachandrapuram is in the Godavari delta and was a Revenue Division in undivided East Godavari. It is now in Dr B R Ambedkar Konaseema district.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2019_08",
+          "fact": "The 2020 Flood Contingency Plan's Appendix G lists Akhanda Godavari Left Flood Bank K.M. 37.000 to 38.000 at Ramachandrapuram as a vulnerable point.",
+          "source_id": "GODAVARI_PLAN_2020"
+        },
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The plan lists the Ramachandrapuram Revenue Division, Irrigation Sub-Division and Tahsildar office among the flood warning recipients.",
+          "source_id": "GODAVARI_PLAN_2020"
+        }
+      ]
+    },
+    {
+      "id": "peddapuram",
+      "name": "Peddapuram",
+      "current_district": "Kakinada district",
+      "lat": 17.0756736,
+      "lng": 82.1433164,
+      "osm_display_name": "Peddapuram, Peddapuram Mandal, Kakinada District, Andhra Pradesh, 533437, India",
+      "context": "Peddapuram is in the Yeleru command area. The 2020 plan places the Yeleru Irrigation Division at Peddapuram.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The 2020 Godavari Flood Contingency Plan lists the Yeleru Irrigation Division and the Executive Engineer, Yeleru Division at Peddapuram in the flood response setup.",
+          "source_id": "GODAVARI_PLAN_2020"
+        },
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "APSDMA's 2024 memorandum states that Yeleru Reservoir inflows and releases caused 79 major and 110 minor breaches to the Yeleru irrigation channel system and the Pithapuram Branch Canal, flooding fields and causing prolonged waterlogging in the command area.",
+          "source_id": "APSDMA_MEMO_2024"
+        }
+      ]
+    },
+    {
+      "id": "pithapuram",
+      "name": "Pithapuram",
+      "current_district": "Kakinada district",
+      "lat": 17.1133426,
+      "lng": 82.2543331,
+      "osm_display_name": "Pithapuram, Pithapuram Mandal, Kakinada District, Andhra Pradesh, 533450, India",
+      "context": "Pithapuram is in the Yeleru command area of Kakinada district.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "APSDMA's 2024 floods memorandum states that breaches in the Yeleru Irrigation channel system and the Pithapuram Branch Canal flooded fields, left standing crops marooned for many days and caused prolonged waterlogging.",
+          "source_id": "APSDMA_MEMO_2024"
+        }
+      ]
+    },
+    {
+      "id": "samarlakota",
+      "name": "Samarlakota",
+      "current_district": "Kakinada district",
+      "lat": 17.050885,
+      "lng": 82.1710738,
+      "osm_display_name": "Samarlakota, Samalkota Mandal, Kakinada District, Andhra Pradesh, 533440, India",
+      "context": "Samarlakota is an inland town in Kakinada district, between Kakinada, Peddapuram and Pithapuram.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "No town-specific impact statement for Samarlakota was found in the downloaded reports. The 2024 APSDMA memorandum reports district-level impacts for Kakinada district: 16 mandals, 45 villages and 4 towns affected.",
+          "source_id": "APSDMA_MEMO_2024"
+        }
+      ]
+    },
+    {
+      "id": "anaparti",
+      "name": "Anaparti",
+      "current_district": "East Godavari district",
+      "lat": 16.9320943,
+      "lng": 81.9558662,
+      "osm_display_name": "Anaparti, Anaparthi Mandal, East Godavari District, Andhra Pradesh, 533342, India",
+      "context": "Anaparti is in East Godavari district, between Rajamahendravaram and Ramachandrapuram.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2024_09",
+          "fact": "No town-specific impact statement for Anaparti was found in the downloaded reports. The 2024 APSDMA memorandum reports district-level impacts for East Godavari district: 16 mandals, 61 villages and 2 towns affected.",
+          "source_id": "APSDMA_MEMO_2024"
+        }
+      ]
+    },
+    {
+      "id": "mummidivaram",
+      "name": "Mummidivaram",
+      "current_district": "Dr B R Ambedkar Konaseema district",
+      "lat": 16.6442012,
+      "lng": 82.1078853,
+      "osm_display_name": "Mummidivaram, Mummidivaram Mandal, Dr. B.R. Ambedkar Konaseema District, Andhra Pradesh, 533216, India",
+      "context": "Mummidivaram is in the Godavari delta and was listed as a Tahsildar and Mandal Development Officer location in the 2020 plan. It is now in Dr B R Ambedkar Konaseema district.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The 2020 Godavari Flood Contingency Plan lists Mummidivaram among the Tahsildar and Mandal Development Officer flood warning recipients in undivided East Godavari.",
+          "source_id": "GODAVARI_PLAN_2020"
+        }
+      ]
+    },
+    {
+      "id": "rajanagaram",
+      "name": "Rajanagaram",
+      "current_district": "East Godavari district",
+      "lat": 17.0835404,
+      "lng": 81.9047936,
+      "osm_display_name": "Rajanagaram, Rajanagaram Mandal, East Godavari District, Andhra Pradesh, 533294, India",
+      "context": "Rajanagaram is in East Godavari district, north of Rajamahendravaram.",
+      "historical_evidence": [
+        {
+          "event_id": "EAST_GODAVARI_2020_08",
+          "fact": "The 2020 Godavari Flood Contingency Plan lists Rajanagaram among the Mandal Development Officer flood warning recipients in undivided East Godavari.",
+          "source_id": "GODAVARI_PLAN_2020"
+        }
+      ]
+    }
+  ]
+}

@@ -6,9 +6,9 @@
  * Flooded / unsafe segments are used only as a last resort.
  */
 
-import type { MapNode, RoadEdge, Risk, Zone } from "@/data/city";
+import type { MapNode, RoadEdge, Risk, Zone } from "../data/city.ts";
 
-import { distanceM, riskAt } from "@/data/city";
+import { distanceM, riskAt } from "../data/city.ts";
 
 export interface RouteSegment {
   edge: RoadEdge;
@@ -292,6 +292,12 @@ function astar(
     const links = graph.adjacency.get(current.id) ?? [];
 
     for (const link of links) {
+      // Normal searches never use flooded or unsafe roads. They are only
+      // considered by the explicit last-resort search (allowDanger=true).
+      if (!options.allowDanger && (link.edge.flooded || link.edge.unsafe)) {
+        continue;
+      }
+
       const multiplier = segmentCostMultiplier(link.edge, options);
 
       /*

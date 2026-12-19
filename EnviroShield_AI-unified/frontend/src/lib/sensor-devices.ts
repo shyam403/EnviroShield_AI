@@ -37,9 +37,14 @@ export const DEVICE_TYPE_SHORT: Record<SensorDeviceType, string> = {
 };
 
 /** Missing/unknown typing is always treated as simulated, never as hardware. */
-export function deviceTypeOf(device: {
-  device_type?: string | null;
-} | null | undefined): SensorDeviceType {
+export function deviceTypeOf(
+  device:
+    | {
+        device_type?: string | null;
+      }
+    | null
+    | undefined,
+): SensorDeviceType {
   return device?.device_type === "physical" ? "physical" : "simulated";
 }
 

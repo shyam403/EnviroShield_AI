@@ -1,0 +1,5 @@
+# Development/test dependencies for the East Godavari risk engine.
+# Runtime dependencies stay in requirements.txt.
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0

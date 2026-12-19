@@ -3,7 +3,10 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --test-concurrency=1 tests/*.test.js"
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:integration": "node --test --test-concurrency=1 tests/main-flow-integration.test.js",
+    "test:live": "node tests/r4-live.js",
+    "coverage": "c8 --include=server.js --include=env-data.js --include=location-alerts.js --include=flood-prediction.js --include=r4-routes.js --include=auth.js --include=validation.js --include=rate-limit.js --include=audit.js --include=supabase-rest.js --include=errors.js --include=risk-thresholds.generated.js --reporter=text --reporter=html --reporter=json-summary --report-dir=coverage --check-coverage --lines 60 --functions 0 --branches 0 --statements 0 node --test --test-concurrency=1 tests/*.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
@@ -14,5 +17,8 @@
     "sqlite3": "^6.0.1",
     "ws": "^8.21.3",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "c8": "^12.0.0"
   }
 }

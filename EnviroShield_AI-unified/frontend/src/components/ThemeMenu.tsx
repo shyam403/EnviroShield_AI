@@ -1,13 +1,8 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useI18n } from "@/lib/i18n";
 import { useTheme, type ThemeMode } from "@/lib/theme";
-
-const OPTIONS: { id: ThemeMode; label: string; hint: string; Icon: typeof Sun }[] = [
-  { id: "light", label: "Light", hint: "Always light", Icon: Sun },
-  { id: "dark", label: "Dark", hint: "Always dark", Icon: Moon },
-  { id: "system", label: "System", hint: "Follow device", Icon: Monitor },
-];
 
 /**
  * Compact three-mode theme selector for the app header: one icon button,
@@ -15,8 +10,15 @@ const OPTIONS: { id: ThemeMode; label: string; hint: string; Icon: typeof Sun }[
  */
 export default function ThemeMenu() {
   const { mode, resolved, setMode } = useTheme();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const options: { id: ThemeMode; label: string; hint: string; Icon: typeof Sun }[] = [
+    { id: "light", label: t("theme.light"), hint: t("theme.lightHint"), Icon: Sun },
+    { id: "dark", label: t("theme.dark"), hint: t("theme.darkHint"), Icon: Moon },
+    { id: "system", label: t("theme.system"), hint: t("theme.systemHint"), Icon: Monitor },
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -35,6 +37,9 @@ export default function ThemeMenu() {
   }, [open]);
 
   const Current = mode === "light" ? Sun : mode === "dark" ? Moon : Monitor;
+  const modeLabel =
+    mode === "system" ? t("theme.system") : mode === "light" ? t("theme.light") : t("theme.dark");
+  const resolvedLabel = resolved === "dark" ? t("theme.dark") : t("theme.light");
 
   return (
     <div ref={containerRef} className="relative">
@@ -43,23 +48,27 @@ export default function ThemeMenu() {
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Theme: ${mode}${mode === "system" ? ` (${resolved})` : ""}`}
-        title="Theme"
-        className="flex h-8 items-center gap-1 rounded-full border border-border bg-secondary/70 px-2 text-foreground transition-colors hover:bg-secondary"
+        aria-label={`${t("theme.label")}: ${modeLabel}${mode === "system" ? ` (${resolvedLabel})` : ""}`}
+        title={t("theme.label")}
+        className="btn-press glass-card flex h-8 items-center gap-1 rounded-full px-2 text-foreground"
       >
         <Current className="h-4 w-4" aria-hidden="true" />
         <span className="hidden text-[11px] font-bold sm:inline">
-          {mode === "system" ? "Auto" : mode === "light" ? "Light" : "Dark"}
+          {mode === "system"
+            ? t("theme.auto")
+            : mode === "light"
+              ? t("theme.light")
+              : t("theme.dark")}
         </span>
       </button>
 
       {open && (
         <div
           role="menu"
-          aria-label="Theme"
-          className="absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl"
+          aria-label={t("theme.label")}
+          className="glass-sheet sheet-spring absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden rounded-2xl p-1.5 text-popover-foreground"
         >
-          {OPTIONS.map(({ id, label, hint, Icon }) => {
+          {options.map(({ id, label, hint, Icon }) => {
             const active = mode === id;
             return (
               <button
@@ -71,8 +80,8 @@ export default function ThemeMenu() {
                   setMode(id);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                  active ? "bg-secondary text-foreground" : "hover:bg-secondary/70"
+                className={`btn-press flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${
+                  active ? "bg-primary/15 text-foreground" : "hover:bg-secondary/60"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -87,7 +96,7 @@ export default function ThemeMenu() {
             );
           })}
           <p className="px-2.5 pb-1 pt-1.5 text-[10px] leading-snug text-muted-foreground">
-            Saved on this device and applied to every screen.
+            {t("theme.savedNote")}
           </p>
         </div>
       )}

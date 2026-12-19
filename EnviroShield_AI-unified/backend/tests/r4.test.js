@@ -403,6 +403,7 @@ test.before(async () => {
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      ENVIROSHIELD_TEST_SHUTDOWN: '1',
       PORT: String(backendPort),
       SQLITE_DB_PATH: dbPath,
       SUPABASE_URL: `http://127.0.0.1:${mockPort}`,
@@ -433,8 +434,25 @@ test.before(async () => {
 
 test.after(async () => {
   if (child) {
-    child.kill();
-    await new Promise((resolve) => child.once('exit', resolve));
+    try {
+      await fetch(`${backendUrl}/api/__test__/shutdown`, { method: 'POST' });
+    } catch {
+      // ignore if already stopped
+    }
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+        resolve();
+      }, 4000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
   if (mock) await new Promise((resolve) => mock.server.close(resolve));
   for (const suffix of ['', '-wal', '-shm']) {

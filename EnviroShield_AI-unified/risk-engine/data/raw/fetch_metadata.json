@@ -1,0 +1,52 @@
+{
+  "district": "East Godavari, Andhra Pradesh, India",
+  "retrieved_at_utc": "2026-12-19T03:30:17.445636+00:00",
+  "requested_latitude": 16.97,
+  "requested_longitude": 81.74,
+  "start_date": "2019-01-01",
+  "end_date": "2024-12-31",
+  "timezone": "Asia/Kolkata",
+  "expected_days": 2192,
+  "files": {
+    "weather": {
+      "file": "data/raw/weather_era5_2019_2024.json",
+      "request_url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.97&longitude=81.74&start_date=2019-01-01&end_date=2024-12-31&daily=precipitation_sum%2Ctemperature_2m_mean%2Crelative_humidity_2m_mean%2Csoil_moisture_0_to_7cm_mean%2Csoil_moisture_7_to_28cm_mean&timezone=Asia%2FKolkata&models=era5",
+      "api_model": "era5",
+      "retrieved_at_utc": "2026-12-19T03:30:17.445636+00:00",
+      "sha256": "046b993669d0bfac2b36a03801f04d341c76c2fe55e6ade2f3ed617390ea8a1b",
+      "response_latitude": 17.0,
+      "response_longitude": 81.75,
+      "elevation_m": 22.0,
+      "utc_offset_seconds": 19800,
+      "timezone": "Asia/Kolkata",
+      "daily_units": {
+        "time": "iso8601",
+        "precipitation_sum": "mm",
+        "temperature_2m_mean": "\u00b0C",
+        "relative_humidity_2m_mean": "%",
+        "soil_moisture_0_to_7cm_mean": "m\u00b3/m\u00b3",
+        "soil_moisture_7_to_28cm_mean": "m\u00b3/m\u00b3"
+      },
+      "days_returned": 2192,
+      "expected_days": 2192
+    },
+    "river": {
+      "file": "data/raw/river_glofas_2019_2024.json",
+      "request_url": "https://flood-api.open-meteo.com/v1/flood?latitude=16.97&longitude=81.74&start_date=2019-01-01&end_date=2024-12-31&daily=river_discharge&timezone=Asia%2FKolkata",
+      "api_model": "glofas_v4_reanalysis",
+      "retrieved_at_utc": "2026-12-19T03:30:17.445636+00:00",
+      "sha256": "17c11b323409f2405b6db82fc755b74eee830f94ee852119b4d56b82298b9aac",
+      "response_latitude": 16.975006,
+      "response_longitude": 81.725006,
+      "elevation_m": 22.0,
+      "utc_offset_seconds": 19800,
+      "timezone": "Asia/Kolkata",
+      "daily_units": {
+        "time": "iso8601",
+        "river_discharge": "m\u00b3/s"
+      },
+      "days_returned": 2192,
+      "expected_days": 2192
+    }
+  }
+}
