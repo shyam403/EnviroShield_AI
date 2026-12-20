@@ -60,6 +60,8 @@ const PLACE_GLYPH: Record<Place["kind"], string> = {
   relief: "R",
   safe_zone: "\u25B2",
   school: "\u25A0",
+  community_centre: "C",
+  fire_station: "F",
   government: "G",
   landmark: "\u25CF",
 };
@@ -68,6 +70,7 @@ const RISK_LABEL: Record<Zone["risk"], string> = {
   red: "High risk",
   yellow: "Moderate risk",
   green: "Safer ground",
+  grey: "Unknown / outside",
 };
 
 const DISTRICT_CENTER: [number, number] = [

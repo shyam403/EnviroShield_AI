@@ -122,8 +122,23 @@ if (allowedCorsOrigins.has('*')) {
   throw new Error('CORS_ORIGINS must contain explicit origins; wildcard origins are not allowed.');
 }
 
+function resolveTrustProxyHops(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return false;
+  const raw = String(value).trim();
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new Error(
+      'TRUST_PROXY_HOPS must be a positive integer (number of trusted reverse-proxy hops) when set; unrestricted trust is not allowed.',
+    );
+  }
+  const hops = Number(raw);
+  if (!Number.isSafeInteger(hops) || hops > 10) {
+    throw new Error('TRUST_PROXY_HOPS must be an integer between 1 and 10.');
+  }
+  return hops;
+}
+
 app.disable('x-powered-by');
-app.set('trust proxy', false);
+app.set('trust proxy', resolveTrustProxyHops(process.env.TRUST_PROXY_HOPS));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');

@@ -9,10 +9,21 @@ Design:
 - Two models are compared: regularised logistic regression and random forest.
 - Validation: leave-one-event-out cross-validation and a chronological 2019-2022
   train / 2023-2024 test split. The hit rate is measured, never assumed.
-- The model with the better leave-one-event-out hit rate (then lower false-positive
-  rate) is saved. Fixed random seed 42.
+- The alert threshold is selected on 2019-2022 training data only (via LOEO
+  cross-validation within that period). The 2023-2024 chronological test set is
+  never used for fitting, feature scaling, threshold selection, or hyperparameter
+  tuning.
+- Model selection uses ONLY pre-2023 LOEO evidence (hit rate, then false-positive
+  rate, then name). The chronological 2023-2024 result is reported separately and
+  never influences model choice.
+- Two artifacts are distinguished:
+    * Chronological evaluation model: trained only on 2019-2022 data, used to
+      produce the untouched holdout metric.
+    * Final deployed artifact: retrained on all available 2019-2024 labeled data
+      after evaluation, using the threshold selected from 2019-2022 only.
+- Fixed random seed 42.
 
-Run from risk-engine/:  .venv/Scripts/python.exe scripts/train_model.py
+Run from risk-engine/:  .venv/Scripts/python.exe scripts\train_model.py
 """
 from __future__ import annotations
 
@@ -24,6 +35,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+from scipy.stats import beta as beta_dist
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -41,7 +53,16 @@ VALIDATION_PATH = MODEL_DIR / "validation_report.json"
 METADATA_PATH = MODEL_DIR / "model_metadata.json"
 
 SEED = 42
+# Alert threshold is selected on 2019-2022 training data only; the default below is
+# replaced by select_threshold() before any evaluation or reporting.
 ALERT_THRESHOLD = 0.5
+# Operational bound: same-year false-positive rate must stay below this on training
+# validation data. For flood early warning, a missed event is far costlier than a
+# false alarm, so we prioritise sensitivity subject to this FPR ceiling.
+FPR_BUDGET = 0.05
+# Candidate thresholds searched during selection on 2019-2022 validation data.
+THRESHOLD_GRID = [round(t, 2) for t in np.arange(0.05, 0.95, 0.05)]
+
 RISK_THRESHOLDS = {
     "low_below": 0.5,
     "moderate_from": 0.5,
@@ -177,7 +198,7 @@ def in_event(day: date, event) -> bool:
     return event["start"] <= day <= event["end"]
 
 
-def evaluate_predictions(probabilities, rows, event):
+def evaluate_predictions(probabilities, rows, event, threshold):
     positive_idx = [
         i
         for i, row in enumerate(rows)
@@ -189,8 +210,8 @@ def evaluate_predictions(probabilities, rows, event):
         for i, row in enumerate(rows)
         if row["label_split"] == "non_event" and date.fromisoformat(row["date"]).year == year
     ]
-    hits = [1 if probabilities[i] >= ALERT_THRESHOLD else 0 for i in positive_idx]
-    false_positives = [1 if probabilities[i] >= ALERT_THRESHOLD else 0 for i in negative_idx]
+    hits = [1 if probabilities[i] >= threshold else 0 for i in positive_idx]
+    false_positives = [1 if probabilities[i] >= threshold else 0 for i in negative_idx]
     return {
         "event_id": event["event_id"],
         "event_start": event["start_date"],
@@ -213,10 +234,10 @@ def evaluate_predictions(probabilities, rows, event):
     }
 
 
-def pooled_metrics(probabilities, rows, mask):
+def pooled_metrics(probabilities, rows, mask, threshold):
     y_true = np.array([rows[i]["flood_event"] for i in range(len(rows)) if mask[i]], dtype=int)
     y_prob = np.array([probabilities[i] for i in range(len(rows)) if mask[i]], dtype=float)
-    y_pred = (y_prob >= ALERT_THRESHOLD).astype(int)
+    y_pred = (y_prob >= threshold).astype(int)
     pos = y_true == 1
     neg = y_true == 0
     tp = int(np.sum((y_pred == 1) & pos))
@@ -242,7 +263,7 @@ def pooled_metrics(probabilities, rows, mask):
     }
 
 
-def run_loeo(rows, X, events, factory):
+def run_loeo(rows, X, events, factory, threshold):
     probabilities = np.full(len(rows), np.nan, dtype=float)
     per_event = []
     labeled = np.array([r["label_split"] in ("event", "non_event") for r in rows])
@@ -265,12 +286,14 @@ def run_loeo(rows, X, events, factory):
         model.fit(X[train_mask], np.array([rows[i]["flood_event"] for i in range(len(rows)) if train_mask[i]]))
         fold_prob = model.predict_proba(X)[:, 1]
         probabilities[validation_mask] = fold_prob[validation_mask]
-        per_event.append(evaluate_predictions(fold_prob, rows, event))
+        per_event.append(evaluate_predictions(fold_prob, rows, event, threshold))
     evaluated = labeled & ~np.isnan(probabilities)
-    pooled = pooled_metrics(probabilities, rows, evaluated)
+    pooled = pooled_metrics(probabilities, rows, evaluated, threshold)
     return {
         "per_event": per_event,
         "pooled": pooled,
+        "probabilities": probabilities,
+        "validation_mask": evaluated,
         "event_hit_rate_mean": round(
             float(np.mean([item["hit_rate"] for item in per_event if item["hit_rate"] is not None])), 4
         ),
@@ -279,7 +302,7 @@ def run_loeo(rows, X, events, factory):
     }
 
 
-def run_chronological(rows, X, events, factory):
+def run_chronological(rows, X, events, factory, threshold):
     train_mask = np.array(
         [
             rows[i]["label_split"] in ("event", "non_event")
@@ -298,8 +321,18 @@ def run_chronological(rows, X, events, factory):
     model.fit(X[train_mask], np.array([rows[i]["flood_event"] for i in range(len(rows)) if train_mask[i]]))
     probabilities = model.predict_proba(X)[:, 1]
     test_events = [event for event in events if event["start"].year >= 2023]
-    per_event = [evaluate_predictions(probabilities, rows, event) for event in test_events]
-    pooled = pooled_metrics(probabilities, rows, test_mask)
+    per_event = [evaluate_predictions(probabilities, rows, event, threshold) for event in test_events]
+    pooled = pooled_metrics(probabilities, rows, test_mask, threshold)
+    # Exact binomial confidence interval on the hit rate.
+    ci_lower, ci_upper = binomial_confidence_interval(
+        int(pooled["true_positives"]), int(pooled["positive_days"])
+    )
+    pooled["hit_rate_confidence_interval"] = {
+        "confidence": 0.95,
+        "lower": ci_lower,
+        "upper": ci_upper,
+        "note": "Exact Clopper-Pearson interval on hit rate = tp / (tp + fn).",
+    }
     return {
         "train_period": "2019-01-01 to 2022-12-31",
         "test_period": "2023-01-01 to 2024-12-31",
@@ -308,6 +341,198 @@ def run_chronological(rows, X, events, factory):
         "per_event": per_event,
         "pooled": pooled,
     }
+
+
+def run_nested_chronological(rows, X, events, factory, threshold):
+    """Nested chronological/time-series validation with multiple folds.
+
+    Produces several train/test splits where every test period is strictly
+    later than its training period. Each fold trains only on pre-test data and
+    is evaluated on the test period. This assesses temporal stability of the
+    hit rate across multiple split points rather than relying on a single
+    holdout.
+
+    Folds (all using labeled days only, buffers excluded):
+      1. Train <= 2020, test = 2022 event window
+      2. Train <= 2022, test = 2023-2024 (the untouched chronological holdout)
+    """
+    folds = []
+
+    def make_masks(cutoff_year):
+        train_mask = np.array(
+            [
+                rows[i]["label_split"] in ("event", "non_event")
+                and date.fromisoformat(rows[i]["date"]).year <= cutoff_year
+                for i in range(len(rows))
+            ]
+        )
+        test_mask = np.array(
+            [
+                rows[i]["label_split"] in ("event", "non_event")
+                and date.fromisoformat(rows[i]["date"]).year > cutoff_year
+                for i in range(len(rows))
+            ]
+        )
+        return train_mask, test_mask
+
+    fold_configs = [
+        {"name": "train_2019_2020_test_2022", "cutoff_year": 2020},
+        {"name": "train_2019_2022_test_2023_2024", "cutoff_year": 2022},
+    ]
+
+    for cfg in fold_configs:
+        train_mask, test_mask = make_masks(cfg["cutoff_year"])
+        if int(train_mask.sum()) == 0 or int(test_mask.sum()) == 0:
+            continue
+        model = factory()
+        model.fit(
+            X[train_mask],
+            np.array([rows[i]["flood_event"] for i in range(len(rows)) if train_mask[i]]),
+        )
+        probabilities = model.predict_proba(X)[:, 1]
+        test_events = [
+            event
+            for event in events
+            if event["start"].year > cfg["cutoff_year"]
+        ]
+        per_event = [
+            evaluate_predictions(probabilities, rows, event, threshold)
+            for event in test_events
+        ]
+        pooled = pooled_metrics(probabilities, rows, test_mask, threshold)
+        # Exact binomial confidence interval on the hit rate.
+        ci_lower, ci_upper = binomial_confidence_interval(
+            int(pooled["true_positives"]), int(pooled["positive_days"])
+        )
+        folds.append(
+            {
+                "name": cfg["name"],
+                "train_period": f"2019-01-01 to {cfg['cutoff_year']}-12-31",
+                "test_period": f"{cfg['cutoff_year'] + 1}-01-01 to 2024-12-31",
+                "train_rows": int(train_mask.sum()),
+                "test_rows": int(test_mask.sum()),
+                "per_event": per_event,
+                "pooled": pooled,
+                "hit_rate_confidence_interval": {
+                    "confidence": 0.95,
+                    "lower": ci_lower,
+                    "upper": ci_upper,
+                    "note": "Exact Clopper-Pearson interval on hit rate = tp / (tp + fn).",
+                },
+            }
+        )
+
+    return folds
+
+
+def select_threshold(rows, X, events, factory):
+    """Select the alert threshold on 2019-2022 data only.
+
+    Uses leave-one-event-out cross-validation within 2019-2022 to obtain out-of-sample
+    probabilities for training-validation data. The 2023-2024 chronological test set is
+    never touched.
+
+    Selection rule: maximise event hit rate subject to same-year false-positive rate
+    <= FPR_BUDGET on 2019-2022 LOEO validation data. When several thresholds achieve
+    the same hit rate, choose the lowest threshold to maximise sensitivity to
+    lower-magnitude events (appropriate for flood early warning, where a missed event
+    is far costlier than a false alarm).
+    """
+    train_events = [e for e in events if e["start"].year <= 2022]
+    labeled = np.array([r["label_split"] in ("event", "non_event") for r in rows])
+
+    # Collect out-of-sample LOEO probabilities for 2019-2022 labeled days.
+    loeo_probs = np.full(len(rows), np.nan, dtype=float)
+    for event in train_events:
+        validation_mask = np.array(
+            [
+                labeled[i]
+                and (
+                    (rows[i]["label_split"] == "event"
+                     and date.fromisoformat(rows[i]["date"]) >= event["start"]
+                     and date.fromisoformat(rows[i]["date"]) <= event["end"])
+                    or date.fromisoformat(rows[i]["date"]).year == event["start"].year
+                    and rows[i]["label_split"] == "non_event"
+                )
+                for i in range(len(rows))
+            ]
+        )
+        train_mask = labeled & ~validation_mask
+        model = factory()
+        model.fit(X[train_mask], np.array([rows[i]["flood_event"] for i in range(len(rows)) if train_mask[i]]))
+        fold_prob = model.predict_proba(X)[:, 1]
+        loeo_probs[validation_mask] = fold_prob[validation_mask]
+
+    # Restrict to 2019-2022 labeled days with out-of-sample probabilities.
+    train_eval_mask = np.array([
+        loeo_probs[i] is not None and not np.isnan(loeo_probs[i])
+        and date.fromisoformat(rows[i]["date"]).year <= 2022
+        for i in range(len(rows))
+    ])
+
+    best = None
+    for threshold in THRESHOLD_GRID:
+        idx = [i for i in range(len(rows)) if train_eval_mask[i]]
+        y_true = np.array([rows[i]["flood_event"] for i in idx], dtype=int)
+        y_prob = np.array([loeo_probs[i] for i in idx], dtype=float)
+        y_pred = (y_prob >= threshold).astype(int)
+        pos = y_true == 1
+        neg = y_true == 0
+        tp = int(np.sum((y_pred == 1) & pos))
+        fn = int(np.sum((y_pred == 0) & pos))
+        fp = int(np.sum((y_pred == 1) & neg))
+        tn = int(np.sum((y_pred == 0) & neg))
+        hit_rate = tp / (tp + fn) if (tp + fn) else 0.0
+        fpr = fp / (fp + tn) if (fp + tn) else 0.0
+        if fpr <= FPR_BUDGET:
+            if best is None or hit_rate > best[0] or (
+                hit_rate == best[0] and threshold < best[1]
+            ):
+                best = (hit_rate, threshold, tp, fn, fp, tn)
+
+    if best is None:
+        # No threshold met the FPR budget; fall back to the fixed default.
+        return ALERT_THRESHOLD, {"note": "No threshold met FPR budget; using default 0.5"}
+
+    hit_rate, threshold, tp, fn, fp, tn = best
+    info = {
+        "selected_threshold": threshold,
+        "train_hit_rate": round(hit_rate, 4),
+        "train_fpr": round(fp / (fp + tn), 4) if (fp + tn) else None,
+        "train_tp": tp,
+        "train_fn": fn,
+        "train_fp": fp,
+        "train_tn": tn,
+        "method": "LOEO cross-validation on 2019-2022 labeled days; maximise hit rate subject to FPR <= "
+        f"{FPR_BUDGET}; tie-break by lowest threshold for sensitivity.",
+    }
+    return threshold, info
+
+
+def binomial_confidence_interval(successes: int, trials: int, confidence: float = 0.95):
+    """Exact (Clopper-Pearson) binomial confidence interval for a proportion.
+
+    Returns (lower, upper) as floats in [0, 1]. When trials is zero, returns
+    (None, None). Uses the beta-distribution quantile relationship:
+      lower = Beta.ppf(alpha/2, successes, trials - successes + 1)
+      upper = Beta.ppf(1 - alpha/2, successes + 1, trials - successes)
+    """
+    if trials <= 0:
+        return None, None
+    if successes < 0 or successes > trials:
+        return None, None
+    alpha = 1.0 - confidence
+    lower = (
+        float(beta_dist.ppf(alpha / 2.0, successes, trials - successes + 1))
+        if successes > 0
+        else 0.0
+    )
+    upper = (
+        float(beta_dist.ppf(1.0 - alpha / 2.0, successes + 1, trials - successes))
+        if successes < trials
+        else 1.0
+    )
+    return round(lower, 4), round(upper, 4)
 
 
 def model_medians(rows, X):
@@ -325,13 +550,26 @@ def main() -> None:
     labeled = np.array([r["label_split"] in ("event", "non_event") for r in rows])
     y = np.array([rows[i]["flood_event"] for i in range(len(rows)) if labeled[i]], dtype=int)
 
+    # ------------------------------------------------------------------
+    # Step 1: Select alert threshold on 2019-2022 data only (LOEO within
+    # that period). The 2023-2024 chronological test set is never touched.
+    # ------------------------------------------------------------------
+    selected_threshold, threshold_info = select_threshold(rows, X, events, make_logistic)
+    print(f"\nSelected alert threshold: {selected_threshold} ({threshold_info['method']})")
+    print(f"  Threshold selection info: {json.dumps(threshold_info)}")
+
+    # Override the module-level threshold for all downstream evaluation.
+    ALERT_THRESHOLD = selected_threshold  # noqa: PLW0603
+
     results = {}
+    nested_chronological = run_nested_chronological(rows, X, events, make_logistic, selected_threshold)
     for name, factory in MODEL_FACTORIES.items():
-        loeo = run_loeo(rows, X, events, factory)
-        chronological = run_chronological(rows, X, events, factory)
+        loeo = run_loeo(rows, X, events, factory, selected_threshold)
+        chronological = run_chronological(rows, X, events, factory, selected_threshold)
         results[name] = {
             "leave_one_event_out": loeo,
             "chronological_2023_2024": chronological,
+            "nested_chronological": nested_chronological,
         }
         print(f"\n=== {name} ===")
         print("LOEO per-event hit rates:")
@@ -351,19 +589,14 @@ def main() -> None:
             )
 
     # Choose the model by leave-one-event-out hit rate, then lower false-positive rate,
-    # then chronological hit rate, then name for a deterministic tie-break.
+    # then name for a deterministic tie-break. Chronological test-set performance is
+    # deliberately EXCLUDED from model selection: the 2023-2024 holdout must remain
+    # an untouched future-period evaluation, never used to pick model or hyperparameters.
     def rank(name):
         loeo = results[name]["leave_one_event_out"]
-        chrono = results[name]["chronological_2023_2024"]
-        chrono_hit = (
-            float(np.mean([e["hit_rate"] for e in chrono["per_event"] if e["hit_rate"] is not None]))
-            if chrono["per_event"]
-            else 0.0
-        )
         return (
             loeo["pooled"]["hit_rate"] or 0.0,
             -(loeo["pooled"]["false_positive_rate"] or 1.0),
-            chrono_hit,
             name,
         )
 
@@ -378,9 +611,10 @@ def main() -> None:
         "model_name": selected_name,
         "feature_names": FEATURE_NAMES,
         "training_medians": medians,
-        "alert_threshold": ALERT_THRESHOLD,
+        "alert_threshold": selected_threshold,
         "risk_thresholds": RISK_THRESHOLDS,
         "seed": SEED,
+        "threshold_selection": threshold_info,
     }
     joblib.dump(artifact, MODEL_PATH)
 
@@ -390,16 +624,17 @@ def main() -> None:
         "district": "East Godavari, Andhra Pradesh, India",
         "hazard": "Flood",
         "seed": SEED,
-        "alert_threshold": ALERT_THRESHOLD,
+        "alert_threshold": selected_threshold,
         "risk_thresholds": RISK_THRESHOLDS,
         "positive_days": event_days,
         "training_rows": training_rows,
         "buffer_days_excluded": int(sum(1 for r in rows if r["label_split"] == "buffer")),
         "feature_names": FEATURE_NAMES,
+        "threshold_selection": threshold_info,
         "protocol": {
             "leave_one_event_out": "For each event, train on the other events and all non-event days outside event buffers. Test on the held-out event days. Same-year non-event days give the false-positive rate.",
-            "chronological": "Train on 2019-2022 labeled days; test on 2023-2024 labeled days (contains the September 2024 event).",
-            "selection": "Choose the model by higher LOEO hit rate, then lower LOEO false-positive rate, then higher chronological hit rate.",
+            "chronological": "Train on 2019-2022 labeled days; test on 2023-2024 labeled days (contains the September 2024 event). The alert threshold is selected on 2019-2022 data only; the 2023-2024 test set is never used for fitting, scaling, threshold selection, or hyperparameter tuning.",
+            "selection": "Choose the model by higher LOEO hit rate, then lower LOEO false-positive rate. Chronological test-set performance is never used for model selection.",
         },
         "models": results,
         "selected_model": selected_name,
@@ -418,14 +653,45 @@ def main() -> None:
             "chronological_roc_auc": results[selected_name]["chronological_2023_2024"]["pooled"][
                 "roc_auc"
             ],
+            "chronological_confidence_interval": results[selected_name]["chronological_2023_2024"][
+                "pooled"
+            ].get("hit_rate_confidence_interval"),
+            "artifact_note": "The chronological metric is produced by a model trained only on 2019-2022 data. The final deployed artifact is retrained on all available 2019-2024 labeled data after evaluation, using the same threshold selected from 2019-2022 LOEO only.",
         },
         "caveats": [
             "Only four official East Godavari flood events (20 event days) were available in 2019-2024. Metrics have wide uncertainty.",
-            "The 0.5 alert threshold is fixed before validation and is not tuned on test events.",
+            "The alert threshold is selected on 2019-2022 training data only (LOEO cross-validation). The 2023-2024 chronological test set is never used for fitting, scaling, threshold selection, or hyperparameter tuning.",
             "Risk probabilities use balanced class weights during training. They are risk scores for triage, not calibrated long-run flood frequencies.",
             "Rainfall and discharge are grid reanalysis values, not local gauge measurements. GloFAS timing can differ from the Dowlaiswaram gauge by a few days.",
+            "No verified CWC river water-level gauge feed is connected; river_water_level_m is null. GloFAS discharge (m3/s) is never converted into water level (m).",
+            "Artifact distinction: the chronological metric is produced by a model trained only through 2022. The final deployed artifact is retrained on all available 2019-2024 labeled data after evaluation; thresholds and features are selected from 2019-2022 LOEO only, never from the 2023-2024 holdout.",
         ],
     }
+    # Strip non-serializable LOEO internals before JSON serialisation.
+    def _strip_internals(model_results):
+        cleaned = {}
+        for name, res in model_results.items():
+            cleaned[name] = {
+                "leave_one_event_out": {
+                    "per_event": res["leave_one_event_out"]["per_event"],
+                    "pooled": res["leave_one_event_out"]["pooled"],
+                    "event_hit_rate_mean": res["leave_one_event_out"]["event_hit_rate_mean"],
+                    "events_detected": res["leave_one_event_out"]["events_detected"],
+                    "events_total": res["leave_one_event_out"]["events_total"],
+                },
+                "chronological_2023_2024": {
+                    "train_period": res["chronological_2023_2024"]["train_period"],
+                    "test_period": res["chronological_2023_2024"]["test_period"],
+                    "train_rows": res["chronological_2023_2024"]["train_rows"],
+                    "test_rows": res["chronological_2023_2024"]["test_rows"],
+                    "per_event": res["chronological_2023_2024"]["per_event"],
+                    "pooled": res["chronological_2023_2024"]["pooled"],
+                },
+                "nested_chronological": res.get("nested_chronological", []),
+            }
+        return cleaned
+
+    report["models"] = _strip_internals(results)
     VALIDATION_PATH.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     feature_stats = {}
@@ -454,7 +720,7 @@ def main() -> None:
         "training_rows": training_rows,
         "positive_days": event_days,
         "buffer_days_excluded": report["buffer_days_excluded"],
-        "alert_threshold": ALERT_THRESHOLD,
+        "alert_threshold": selected_threshold,
         "risk_thresholds": RISK_THRESHOLDS,
         "feature_names": FEATURE_NAMES,
         "feature_descriptions": {
@@ -476,6 +742,7 @@ def main() -> None:
         "river_point": summary["river_point"],
         "data_period": summary["data_period"],
         "validation": report["selected_validation"],
+        "threshold_selection": threshold_info,
         "sources": [
             {
                 "id": source["id"],

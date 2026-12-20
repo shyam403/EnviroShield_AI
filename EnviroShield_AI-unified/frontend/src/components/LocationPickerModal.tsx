@@ -1,7 +1,7 @@
 /**
  * Full-screen map picker for the owner's sensor-location form.
  *
- * It reuses the same offline MapCanvas as the disaster map (no second map
+ * It reuses the same unified MapCanvas as the disaster map (no second map
  * implementation) and is purely a coordinate selector: the picked point is only
  * written to the database when the owner presses Save in the form behind it.
  */
@@ -9,8 +9,13 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
-import MapCanvas, { type HazardLayers, type MapCanvasHandle } from "@/components/MapCanvas";
+import MapCanvas, {
+  DEFAULT_MAP_LAYERS,
+  type MapCanvasHandle,
+  type MapLayers,
+} from "@/components/MapCanvas";
 import { BASE_ZONES, CITY, isInsideOfflineMap } from "@/data/city";
+import { useOnlineStatus } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 
 interface Props {
@@ -20,15 +25,20 @@ interface Props {
   onPick: (lat: number, lng: number) => void;
 }
 
-const PICKER_LAYERS: HazardLayers = {
-  flood: true,
-  shelters: true,
-  closures: true,
-  sensors: false,
+/** Clean 2D parcel view: boundaries + roads + water + facilities, no 3D clutter. */
+const PICKER_LAYERS: MapLayers = {
+  ...DEFAULT_MAP_LAYERS,
+  buildings: false,
+  terrain: false,
+  zoneColors: true,
+  zoneBoundaries: true,
+  floodedRoads: true,
+  gpsLocation: false,
 };
 
 export default function LocationPickerModal({ open, initial, onClose, onPick }: Props) {
   const { t } = useI18n();
+  const online = useOnlineStatus();
   const [handle, setHandle] = useState<MapCanvasHandle | null>(null);
   const [picked, setPicked] = useState<{ lat: number; lng: number } | null>(initial);
 
@@ -36,7 +46,7 @@ export default function LocationPickerModal({ open, initial, onClose, onPick }: 
     if (!open) return;
     setPicked(initial);
     const id = window.setTimeout(() => {
-      if (initial) handle?.focus(initial.lat, initial.lng, 4);
+      if (initial) handle?.focus(initial.lat, initial.lng, 15);
       else handle?.reset();
     }, 80);
     return () => window.clearTimeout(id);
@@ -80,34 +90,34 @@ export default function LocationPickerModal({ open, initial, onClose, onPick }: 
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <MapCanvas
-          zones={BASE_ZONES}
-          edges={CITY.edges}
-          nodeById={CITY.nodeById}
-          buildings={CITY.buildings}
-          places={CITY.places}
-          closures={[]}
-          layers={PICKER_LAYERS}
-          mapStyle="standard"
-          route={null}
-          alternatives={[]}
-          user={null}
-          userStale={false}
-          manualPin={picked}
-          pickMode
-          selectedPlaceId={null}
-          selectedZoneId={null}
-          selectedClosureId={null}
-          sensors={[]}
-          selectedSensorId={null}
-          lowMotion={false}
-          onPickPoint={(lat, lng) => setPicked({ lat, lng })}
-          onSelectPlace={() => undefined}
-          onSelectZone={() => undefined}
-          onSelectClosure={() => undefined}
-          onSelectSensor={() => undefined}
-          handleRef={setHandle}
-        />
+        <div className="absolute inset-0">
+          <MapCanvas
+            zones={BASE_ZONES}
+            edges={CITY.edges}
+            places={CITY.places}
+            buildings={CITY.buildings}
+            layers={PICKER_LAYERS}
+            viewMode="2d"
+            online={online}
+            route={null}
+            alternatives={[]}
+            user={null}
+            userStale={false}
+            manualPin={picked}
+            pickMode
+            selectedPlaceId={null}
+            selectedZoneId={null}
+            selectedRoadId={null}
+            sensors={[]}
+            selectedSensorId={null}
+            onPickPoint={(lat, lng) => setPicked({ lat, lng })}
+            onSelectPlace={() => undefined}
+            onSelectZone={() => undefined}
+            onSelectRoad={() => undefined}
+            onSelectSensor={() => undefined}
+            handleRef={setHandle}
+          />
+        </div>
 
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-3">
           <span className="rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg">
@@ -122,6 +132,12 @@ export default function LocationPickerModal({ open, initial, onClose, onPick }: 
                 ? `${picked.lat.toFixed(5)}, ${picked.lng.toFixed(5)}`
                 : t("picker.noneSelected")}
             </p>
+            {picked && (
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                {t("picker.useLocation")} ·{" "}
+                {picked.lat >= 16.9 && picked.lat <= 17.04 ? "Kakinada area" : "—"}
+              </p>
+            )}
             {outsideMap && (
               <p className="mt-1 text-[10px] leading-relaxed text-warn">
                 {t("picker.outsideMapNote")}

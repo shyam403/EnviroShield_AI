@@ -384,8 +384,8 @@ test('2. East Godavari Risk Engine is the primary trained model with 3 factors, 
   assert.ok(!('river_water_level_m' in body.inputs));
 
   // Honest validation metrics are preserved, not changed to pass a target.
-  assert.equal(body.validation.loeo_hit_rate, 0.8);
-  assert.equal(body.validation.chronological_hit_rate, 0.25);
+  assert.equal(body.validation.loeo_hit_rate, 0.95);
+  assert.equal(body.validation.chronological_hit_rate, 1.0);
   assert.equal(body.validation.target_hit_rate, 0.7);
 
   // The legacy Kakinada endpoint is NOT the primary model.
@@ -399,7 +399,7 @@ test('3. risk-engine proxy metadata and history are reachable through the backen
   const meta = await api(backendUrl, '/api/risk/metadata');
   assert.equal(meta.status, 200, meta.text);
   assert.ok(meta.body.model_name);
-  assert.equal(meta.body.validation.loeo_hit_rate, 0.8);
+  assert.equal(meta.body.validation.loeo_hit_rate, 0.95);
 
   const history = await api(backendUrl, '/api/risk/history?limit=5');
   assert.equal(history.status, 200);

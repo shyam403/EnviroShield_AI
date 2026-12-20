@@ -1,0 +1,78 @@
+# Render Blueprint for EnviroShield AI.
+# NOT deployed. Paid plans and persistent disks are required; approving this
+# Blueprint in Render will incur charges (see notes in the deployment report).
+services:
+  - type: web
+    name: enviroshield-backend
+    runtime: node
+    region: singapore
+    plan: starter
+    rootDir: EnviroShield_AI-unified
+    buildCommand: npm ci --prefix backend
+    startCommand: node backend/server.js
+    healthCheckPath: /api/health
+    disk:
+      name: enviroshield-backend-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SQLITE_DB_PATH
+        value: /data/local_store.db
+      # Set to the private-service internal URL, e.g. http://<internal-host>:<port>
+      # from the Render Dashboard (Connect > Internal), after first deploy.
+      - key: RISK_ENGINE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Exact comma-separated origins: https://<frontend-domain>,https://localhost
+      - key: CORS_ORIGINS
+        sync: false
+      # TRUST_PROXY_HOPS is intentionally omitted. Verify the real proxy hop
+      # count after the first deploy, then set an integer 1-10 in the Render
+      # Dashboard. If unset, the backend keeps trust proxy = false.
+
+  - type: pserv
+    name: enviroshield-risk-engine
+    runtime: python
+    region: singapore
+    plan: starter
+    rootDir: EnviroShield_AI-unified/risk-engine
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn risk_engine.api:app --host 0.0.0.0 --port $PORT
+    disk:
+      name: enviroshield-risk-engine-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: RISK_ENGINE_DB_PATH
+        value: /data/risk_engine.db
+      - key: PYTHON_VERSION
+        value: 3.12.10
+
+  - type: web
+    name: enviroshield-web
+    runtime: static
+    rootDir: EnviroShield_AI-unified/frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: .output/public
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Public HTTPS backend URL. VITE_RISK_API_URL must use the same backend
+      # URL so Risk Engine access stays behind the backend proxy.
+      - key: VITE_BACKEND_URL
+        sync: false
+      - key: VITE_RISK_API_URL
+        sync: false

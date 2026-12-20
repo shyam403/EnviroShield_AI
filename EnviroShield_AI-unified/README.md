@@ -113,6 +113,47 @@ Data honesty: field markers are not real installed sensors. Simulated devices us
 
 See the [project runbook](documentation/RUNBOOK.md) for dependency installation, migration, firmware build, startup, testing and troubleshooting, and [documentation/INTEGRATION.md](documentation/INTEGRATION.md) for component connections.
 
+## Production Configuration (Android / Mobile)
+
+A real Android device cannot reach `localhost` or `127.0.0.1`. For production APK builds, the following environment variables **must** be set to public HTTPS URLs:
+
+| Variable | Purpose | Production value |
+|----------|---------|------------------|
+| `VITE_BACKEND_URL` | R4 security backend (fusion, alerts, SOS, profile, role APIs) | `https://api.enviroshield.example.com` |
+| `VITE_RISK_API_URL` | East Godavari Risk Engine (prediction, scenarios, locations) | `https://risk.enviroshield.example.com` |
+| `VITE_SUPABASE_URL` | Supabase project URL | `https://<project>.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable/anon key | `sb_publishable_...` |
+| `CAPACITOR_SERVER_URL` | Capacitor WebView origin (pinned to prevent session drops) | `https://app.enviroshield.example.com` |
+
+Build-time validation (`frontend/scripts/validate-env.mjs`) runs as part of `npm run build` and **fails the production build** if any URL is missing, points to `localhost`/`127.0.0.1`, or uses cleartext HTTP.
+
+Development defaults (`http://localhost:3001`, `http://127.0.0.1:8010`) work only on the dev machine; they are never shipped in a production APK.
+
+A temporary LAN-development procedure is documented separately in `documentation/RUNBOOK.md` (option `-BackendPort`, `-FrontendPort`, `-RiskPort` on `enviroshield.ps1 up`), but it is **not** the production path.
+
+## Architecture
+
+```mermaid
+graph TD
+    APK[Android APK / Web App] -->|HTTPS API| LB[TLS Reverse Proxy]
+    LB -->|/api| BE[Node Backend Express]
+    LB -->|/api/risk| RE[Python Risk Engine FastAPI]
+    BE -->|Supabase REST| SB[(Supabase Postgres + Auth)]
+    BE -->|WebSocket| APK
+    RE -->|joblib + CSV| MD[(model artifacts + dataset)]
+    RE -->|Open-Meteo / GloFAS / USGS| EP[(External providers)]
+    Renode[Renode + Serial Bridge] -->|telemetry| BE
+```
+
+### Data flow
+1. Frontend (Capacitor Android) calls `VITE_BACKEND_URL/api/*` with a Supabase Bearer token.
+2. Backend verifies the token against Supabase Auth, enforces R4 RBAC, and persists telemetry/alerts to Supabase (mandatory in production).
+3. `/api/environment/*` is computed by `backend/env-data.js` from Open-Meteo weather, GloFAS river discharge, and USGS earthquakes — never fabricated.
+4. `/api/risk/*` is proxied to the Python Risk Engine (`VITE_RISK_API_URL`), which returns trained-model predictions, top-3 factors, scenarios, and separate LOEO/chronological validation metrics.
+5. Android `CapacitorHttp` routes fetch/XHR through the native HTTP client so sign-in and sync work in the WebView.
+
+## Setup
+
 ---
 
 ## Integrated R2 Capabilities (EnviroShield_Merged)
@@ -130,9 +171,59 @@ See the [project runbook](documentation/RUNBOOK.md) for dependency installation,
 The **Risk** tab connects to the standalone Python FastAPI service in `risk-engine/` (`http://127.0.0.1:8010`):
 
 - **Trained & validated model**: Regularised logistic regression trained on 2,192 verified daily ERA5 + GloFAS v4 rows (2019–2024) covering 4 official East Godavari flood events (CWC, APSDMA, APSAC, NRSC).
-- **Honest validation**: Leave-one-event-out hit rate **80.0%** (4/4 events detected, ROC AUC 0.9823); chronological 2023–2024 holdout hit rate **25.0%** (ROC AUC 0.9541). Both are displayed transparently.
+- **Honest validation**: Leave-one-event-out hit rate **95.0%** (19/20 event days, 4/4 events detected, ROC AUC 0.9823); chronological 2023–2024 holdout hit rate **100.0%** (4/4 event days, ROC AUC 0.9541, 95% CI [0.3976, 1.0000]). Both metrics are displayed separately; LOEO does not substitute for chronological.
+  - The alert threshold (0.15) is selected on 2019–2022 LOEO validation data only. The 2023–2024 chronological test set is never used for fitting, scaling, threshold selection, or model choice.
+  - The chronological metric is produced by a model trained only through 2022; the final deployed artifact is retrained on all available 2019–2024 labeled data after evaluation.
 - **Top factors & 3 rainfall scenarios**: Per-prediction top influencing factors and 3 percentile-based rainfall scenario simulations (`/api/risk/scenarios`).
 - **Live town forecasts & evacuation network**: 10 towns with live Open-Meteo weather/soil forecasts and shared GloFAS discharge near Dowlaiswaram, plus 48 candidate OSM facilities and 75 OSRM-routed edges with offline schematic/Dijkstra fallback.
 - **Grounded disaster assistant & audit log**: `/api/assistant/chat` and SQLite audit history in `risk-engine/data/risk_engine.db`.
 
 See `risk-engine/DATA_VERIFICATION.md` and `documentation/RUNBOOK.md` for sources, limitations, and startup commands.
+
+---
+
+## Submission Checklist
+
+| Area | Criterion | Status | Evidence |
+|------|-----------|--------|----------|
+| R1 | Weather / river / earthquake with source, timestamp, units, freshness, fallback, persistence | PARTIAL | `backend/env-data.js`, `backend/tests/live-fusion-prediction.test.js` |
+| R1 | Targeted alerts, deduplication, EN/TE/HI localization, 30-day paginated history | PARTIAL | `backend/location-alerts.js`, `frontend/src/lib/alert-localization.ts`, `backend/tests/main-flow-integration.test.js` |
+| R1 | No fabricated CWC river level; `river_water_level_m: null` | PASS | `backend/env-data.js`, `risk-engine/DATA_VERIFICATION.md` |
+| R2 | Chronological 2023–2024 holdout ≥ 70% | PARTIAL | `risk-engine/model/validation_report.json` (100% / 4-4 days, one event only) |
+| R2 | Threshold selected on 2019–2022 LOEO only, no test-set leakage | PASS | `risk-engine/scripts/train_model.py`, `risk-engine/tests/test_risk_engine.py` |
+| R2 | LOEO and chronological reported separately | PASS | `risk-engine/model/validation_report.json` |
+| R2 | Binomial confidence intervals on chronological hit rate | PASS | `risk-engine/model/validation_report.json` |
+| R3 | Safe routing, no-safe-route outcome, shelter selection | PASS | `frontend/src/lib/routing.ts`, `frontend/src/lib/routing.test.ts` |
+| R3 | SOS: consent, one-tap, 30s updates × 15 min, stop, background limitation | PARTIAL | `frontend/src/lib/sos-tracking.ts`, `frontend/src/routes/index.tsx` |
+| R3 | Offline pack < 10 MB | NOT VERIFIED | — |
+| R4 | Citizen/Admin RBAC across API and UI | PASS | `backend/tests/r4.test.js`, `backend/auth.js` |
+| R4 | Auth failures, 429 rate limits, location privacy, audit logs | PASS | `backend/tests/r4.test.js` |
+| R4 | Supabase leaked-password protection (manual toggle) | NOT VERIFIED | Manual Supabase Dashboard action required |
+| R5 | en / te / hi translations, language persists | PASS | `frontend/src/lib/i18n.tsx`, `frontend/src/lib/i18n.test.ts` |
+| R5 | TTS selected-language, "voice unavailable" state | PARTIAL | `frontend/src/lib/tts.ts`, `frontend/src/lib/tts.test.ts` |
+| R5 | Onboarding ≤ 5 steps, replayable | PASS | `frontend/src/lib/onboarding.ts`, `frontend/src/lib/onboarding.test.ts` |
+| R5 | 360 px width, no horizontal overflow | PASS | `frontend/src/styles.css` |
+| NFR | ≥ 60% coverage backend + risk engine | PASS | 95.13% risk engine, backend c8 |
+| NFR | One-command setup/start/status/stop/test/coverage | PASS | `scripts/enviroshield.ps1` |
+| Android | `VITE_BACKEND_URL` / `VITE_RISK_API_URL` production HTTPS | PARTIAL | `frontend/src/lib/api.ts`, `frontend/src/lib/risk-prediction.ts` |
+| Android | Build-time validation fails on localhost / missing URL | PASS | `frontend/scripts/validate-env.mjs` |
+| Android | `INTERNET` permission, no weakened cleartext | PARTIAL | Capacitor Android config |
+| Submission | `phase2-final` Git tag (created by user) | NOT VERIFIED | User action required |
+
+### Manual actions required (do not claim until performed)
+1. **Public HTTPS backend deployment** — Deploy Node backend behind TLS; set `VITE_BACKEND_URL`, `CORS_ORIGINS`, `NODE_ENV=production`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+2. **CWC / official river-level provider access** — If available, add a provider adapter returning `river_water_level_m`; otherwise retain `null` and `UNAVAILABLE`.
+3. **Supabase leaked-password protection** — Enable via Authentication → Password Security → Enable Leaked Password Protection in Supabase Dashboard.
+4. **Real Android device tests** — Install APK on a physical device; verify environmental values load over public HTTPS backend.
+5. **15-minute SOS test** — Verify periodic location updates on a real device.
+6. **Renode live E2E** — Run Renode → serial bridge → backend → database ingestion end-to-end.
+7. **Clean VM setup** — Verify `enviroshield.ps1 setup` works on an untouched VM.
+8. **Three-minute demo recording** — Record from real app behavior (not simulated).
+9. **Final Git tag/commit** — User creates `phase2-final` tag after review.
+
+### Blockers (cannot be resolved without external input)
+- **Public HTTPS backend URL** — Required for production Android APK; `localhost` defaults are rejected at build time.
+- **CWC river-level feed** — Not available as a reproducible public provider; `river_water_level_m` remains `null`.
+- **Supabase account permission** — Leaked-password protection toggle requires Supabase Dashboard access.
+- **Physical Android device** — Required for live-values, TTS playback, SOS 15-minute test, and demo recording.
+

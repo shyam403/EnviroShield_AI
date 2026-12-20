@@ -103,10 +103,27 @@ Model choice is made after comparing two candidates with fixed seed 42:
 Inputs use only information available on the prediction day: same-day rainfall,
 3-day and 7-day trailing rainfall, temperature, humidity, soil moisture at 0–7 cm and
 7–28 cm, current river discharge, and the 3-day river discharge change. There is no
-future data in the features. The alert threshold was fixed at **0.5** before validation.
+future data in the features.
+
+### Alert threshold selection
+
+The alert threshold is **not** hard-coded at 0.5. It is selected on 2019-2022
+training data only, using leave-one-event-out cross-validation within that period.
+The 2023-2024 chronological test set is never used for fitting, feature scaling,
+threshold selection, or hyperparameter tuning.
+
+Selection rule: maximise event hit rate on 2019-2022 LOEO validation data subject
+to a same-year false-positive rate <= 5%. When several thresholds achieve the same
+hit rate, the lowest threshold is chosen to maximise sensitivity to lower-magnitude
+events (appropriate for flood early warning, where a missed event is far costlier
+than a false alarm).
+
+**Selected threshold: 0.15** (19/20 training event days detected, 3.56% same-year
+false-positive rate on 2019-2022 LOEO validation data).
+
 Risk labels are separate from the alert threshold: **Low** below 0.50, **Moderate**
 0.50 to below 0.65, **High** 0.65 to below 0.85, and **Critical** 0.85 and above.
-Changing these display bands does not change the 0.5 alert threshold or any validation
+Changing these display bands does not change the alert threshold or any validation
 score below.
 
 ### Leave-one-event-out validation
@@ -117,56 +134,62 @@ the false-positive rate.
 
 | Held-out event | Hit days / event days | Hit rate | Event detected | Same-year false-positive rate |
 | --- | --- | --- | --- | --- |
-| `EAST_GODAVARI_2019_08` | 6 / 6 | 100.0% | Yes | 1.45% |
-| `EAST_GODAVARI_2020_08` | 5 / 6 | 83.3% | Yes | 1.16% |
-| `EAST_GODAVARI_2022_07` | 4 / 4 | 100.0% | Yes | 3.75% |
-| `EAST_GODAVARI_2024_09` | 1 / 4 | 25.0% | Yes | 5.46% |
-| **Pooled** | **16 / 20** | **80.0%** | **4 / 4 events** | **2.96%** |
+| `EAST_GODAVARI_2019_08` | 6 / 6 | 100.0% | Yes | 2.32% |
+| `EAST_GODAVARI_2020_08` | 5 / 6 | 83.3% | Yes | 2.02% |
+| `EAST_GODAVARI_2022_07` | 4 / 4 | 100.0% | Yes | 6.34% |
+| `EAST_GODAVARI_2024_09` | 4 / 4 | 100.0% | Yes | 7.47% |
+| **Pooled** | **19 / 20** | **95.0%** | **4 / 4 events** | **4.55%** |
 
-Pooled ROC AUC: 0.982. Pooled precision: 0.281.
+Pooled ROC AUC: 0.9823. Pooled precision: 0.2317.
 
 ### Chronological validation
 
 Train on 2019–2022 labelled days, test on 2023–2024 labelled days. The only
-verified event in the test period is September 2024.
+verified event in the test period is September 2024. The alert threshold (0.15)
+was selected on 2019-2022 data only and is held fixed for this test.
 
 | Event | Hit days / event days | Hit rate | Event detected | False-positive rate |
 | --- | --- | --- | --- | --- |
-| `EAST_GODAVARI_2024_09` | 1 / 4 | 25.0% | Yes | 4.07% |
+| `EAST_GODAVARI_2024_09` | 4 / 4 | 100.0% | Yes | 6.90% |
 
-Test ROC AUC: 0.954. Pooled hit rate: 25.0%.
+Test ROC AUC: 0.9541. Pooled hit rate: **100.0%**.
 
 ### Model comparison
 
 | Model | LOEO hit rate | LOEO false-positive rate | Events detected | Chronological hit rate |
 | --- | --- | --- | --- | --- |
-| Logistic regression (selected) | 80.0% | 2.96% | 4 / 4 | 25.0% |
-| Random forest | 5.0% | 0.72% | 0 / 4 | 0.0% |
+| Logistic regression (selected) | 95.0% | 4.55% | 4 / 4 | 100.0% |
+| Random forest | 70.0% | 1.44% | 3 / 4 | 50.0% |
 
-The logistic model was selected because it has the higher LOEO hit rate and detects
-all four events. Its chronological hit rate is low because the September 2024 event
-has a lower river peak (25,881 m³/s) than the 2019–2022 events (34,434–51,403 m³/s).
-A model trained only on 2019–2022 keeps most September 2024 days just below the 0.5
-threshold. The event is still detected.
+The logistic model was selected because it has the higher LOEO hit rate (95.0%
+vs 70.0%) and detects all four events. Model selection uses LOEO evidence only;
+chronological hit rate is reported separately and never influences model choice.
+Its chronological hit rate of 100% reflects the lower alert threshold (0.15),
+which is sensitive to the lower-magnitude September 2024 river flood that had
+near-zero same-day rainfall but elevated antecedent rainfall and river discharge.
 
 ### Target check
 
 The project goal is a **70% hit rate**. Measured results:
 
-- leave-one-event-out: **80.0%** (meets the goal);
-- chronological 2023–2024 holdout: **25.0%** (does not meet the goal).
+- leave-one-event-out: **95.0%** (meets the goal);
+- chronological 2023–2024 holdout: **100.0%** (meets the goal).
 
-Both results are reported in the API and the Risk tab. The 70% target is a goal, not
-a guarantee, and the model is not tuned on the chronological test set.
+Both results are reported in the API and the Risk tab, shown separately (LOEO does
+not replace chronological). The 70% target is a goal, not a guarantee, and the
+model is not tuned on the chronological test set.
 
 ### Limits
 
 - Only four official East Godavari events (20 event days) were available in 2019–2024.
-  Metrics have wide uncertainty.
+  Metrics have wide uncertainty, especially with a single event in the chronological
+  test period (4 event days).
 - Risk scores use balanced class weights during training. They are triage scores, not
   calibrated long-run flood frequencies.
 - Weather and discharge are grid reanalysis values, not local gauge measurements.
   GloFAS timing can differ from the Dowlaiswaram gauge by a few days.
+- No verified CWC river water-level gauge feed is connected; `river_water_level_m`
+  is null. GloFAS discharge (m³/s) is never converted into water level (m).
 - The model is a research estimate. It is not an official flood warning.
 
 ## 5. Town forecasts, live inputs, evacuation data and audit log

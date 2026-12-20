@@ -1,14 +1,31 @@
 /**
- * FloodSafe offline hazard-weighted routing.
+ * FloodSafe offline hazard-aware routing over the real Kakinada OSM graph.
  *
- * Safety is prioritised over distance.
- * Blocked roads are never used.
- * Flooded / unsafe segments are used only as a last resort.
+ * Three strategies are offered over the same road topology:
+ *  - safest:   strongly avoids modeled red/yellow exposure, prefers higher ground
+ *  - balanced: trades some detour distance for lower exposure
+ *  - shortest: near-distance-minimal while still steering around verified closures
+ *
+ * Verified flooded/unsafe roads are never used while a clean path exists. Only
+ * when every strategy fails are last-resort routes computed with `compromised`
+ * flagged, and the caller must surface that clearly. Modeled risk is not a
+ * verified road condition.
+ *
+ * This module is intentionally self-contained (type-only imports) so it can be
+ * unit-tested with Node's native TypeScript runner without bundler aliases.
  */
 
-import type { MapNode, RoadEdge, Risk, Zone } from "../data/city.ts";
+import type { MapNode, Risk, RoadEdge, Zone } from "@/data/city";
 
-import { distanceM, riskAt } from "../data/city.ts";
+export type RouteStrategy = "safest" | "balanced" | "shortest";
+
+export const STRATEGY_LABEL: Record<RouteStrategy, string> = {
+  safest: "Safest",
+  balanced: "Balanced",
+  shortest: "Shortest",
+};
+
+const STRATEGY_ORDER: RouteStrategy[] = ["safest", "balanced", "shortest"];
 
 export interface RouteSegment {
   edge: RoadEdge;
@@ -20,6 +37,8 @@ export type SafetyLevel = "safe" | "caution" | "dangerous";
 
 export interface Route {
   id: string;
+  strategy: RouteStrategy;
+  label: string;
   nodes: MapNode[];
   segments: RouteSegment[];
 
@@ -49,279 +68,231 @@ export interface Graph {
 }
 
 /* -------------------------------------------------------
+ * GEOMETRY
+ * ----------------------------------------------------- */
+
+function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const dp = ((lat2 - lat1) * Math.PI) / 180;
+  const dl = ((lng2 - lng1) * Math.PI) / 180;
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/* -------------------------------------------------------
  * GRAPH
  * ----------------------------------------------------- */
 
 export function buildGraph(nodes: MapNode[], edges: RoadEdge[]): Graph {
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
-
   const adjacency = new Map<string, { edge: RoadEdge; to: string }[]>();
-
-  for (const node of nodes) {
-    adjacency.set(node.id, []);
-  }
+  for (const node of nodes) adjacency.set(node.id, []);
 
   for (const edge of edges) {
-    adjacency.get(edge.a)?.push({
-      edge,
-      to: edge.b,
-    });
-
-    adjacency.get(edge.b)?.push({
-      edge,
-      to: edge.a,
-    });
+    adjacency.get(edge.a)?.push({ edge, to: edge.b });
+    adjacency.get(edge.b)?.push({ edge, to: edge.a });
   }
 
-  return {
-    nodes: nodeMap,
-    adjacency,
-    edges,
-  };
+  return { nodes: nodeMap, adjacency, edges };
 }
 
 /* -------------------------------------------------------
- * EDGE SAFETY COST
+ * STRATEGY COST
  * ----------------------------------------------------- */
 
-export function segmentCostMultiplier(
-  edge: RoadEdge,
-  options: {
-    allowDanger: boolean;
-  },
-) {
-  let multiplier = 1;
+export interface CostOptions {
+  /** Last-resort mode: allow verified flooded/unsafe roads at a heavy penalty. */
+  allowDanger: boolean;
+  /** Routing strategy; defaults to "safest". */
+  strategy?: RouteStrategy;
+}
 
-  switch (edge.risk) {
-    case "red":
-      multiplier *= 18;
-      break;
+const RISK_FACTOR: Record<RouteStrategy, Record<Risk, number>> = {
+  safest: { red: 42, yellow: 5, green: 0.58, grey: 1.5, none: 0.9 },
+  balanced: { red: 16, yellow: 2.8, green: 0.86, grey: 1.3, none: 0.95 },
+  shortest: { red: 2.2, yellow: 1.25, green: 0.95, grey: 1.05, none: 0.9 },
+};
 
-    case "yellow":
-      multiplier *= 3.5;
-      break;
+const CLOSED_FACTOR: Record<RouteStrategy, { flooded: number; unsafe: number }> = {
+  safest: { flooded: 140, unsafe: 170 },
+  balanced: { flooded: 40, unsafe: 55 },
+  shortest: { flooded: 10, unsafe: 14 },
+};
 
-    case "green":
-      multiplier *= 0.65;
-      break;
+const BRIDGE_FACTOR: Record<RouteStrategy, number> = {
+  safest: 1.5,
+  balanced: 1.2,
+  shortest: 1.05,
+};
 
-    default:
-      multiplier *= 1.1;
-      break;
+/** Per-metre cost multiplier combining exposure, closures and terrain. */
+export function segmentCostMultiplier(edge: RoadEdge, options: CostOptions): number {
+  const strategy = options.strategy ?? "safest";
+  let multiplier = RISK_FACTOR[strategy][edge.risk] ?? 1;
+
+  // Verified flooded/unsafe roads are impassable unless this is the
+  // last-resort (compromised) search; a clean path must never cross them.
+  if ((edge.flooded || edge.unsafe) && !options.allowDanger) return Infinity;
+  if (edge.flooded) multiplier *= CLOSED_FACTOR[strategy].flooded;
+  if (edge.unsafe) multiplier *= CLOSED_FACTOR[strategy].unsafe;
+  if (edge.bridge) multiplier *= BRIDGE_FACTOR[strategy];
+
+  // Prefer higher ground. Elevation is mean DEM metres along the edge.
+  if (strategy === "safest") {
+    multiplier *= Math.max(0.75, 1.45 - edge.elevation / 25);
+  } else if (strategy === "balanced") {
+    multiplier *= Math.max(0.85, 1.22 - edge.elevation / 45);
   }
 
-  /*
-   * Flooded and unsafe roads are effectively blocked
-   * during the normal route search.
-   */
-  if (edge.flooded) {
-    multiplier *= options.allowDanger ? 12 : 1e9;
+  if (strategy !== "shortest") {
+    if (edge.category === "main") multiplier *= 0.94;
+    else if (edge.category === "residential") multiplier *= 1.06;
   }
-
-  if (edge.unsafe) {
-    multiplier *= options.allowDanger ? 15 : 1e9;
-  }
-
-  /*
-   * Bridges get a moderate penalty.
-   */
-  if (edge.kind === "bridge") {
-    multiplier *= 1.8;
-  }
-
-  /*
-   * Official evacuation routes are preferred.
-   */
-  if (edge.kind === "evacuation") {
-    multiplier *= 0.5;
-  }
-
-  if (edge.kind === "road") {
-    multiplier *= 0.9;
-  }
-
-  /*
-   * Higher elevation is preferable during floods.
-   */
-  multiplier *= Math.max(0.55, 1.25 - edge.elevation / 60);
 
   return multiplier;
 }
 
 /* -------------------------------------------------------
- * RECONSTRUCT PATH
+ * BINARY MIN-HEAP (A* open set)
  * ----------------------------------------------------- */
+
+class MinHeap {
+  private keys: number[] = [];
+  private vals: string[] = [];
+
+  get size(): number {
+    return this.keys.length;
+  }
+
+  push(key: number, val: string): void {
+    this.keys.push(key);
+    this.vals.push(val);
+    let i = this.keys.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if ((this.keys[parent] as number) <= (this.keys[i] as number)) break;
+      this.swap(i, parent);
+      i = parent;
+    }
+  }
+
+  pop(): string | null {
+    if (this.keys.length === 0) return null;
+    const top = this.vals[0] as string;
+    const lastKey = this.keys.pop() as number;
+    const lastVal = this.vals.pop() as string;
+    if (this.keys.length > 0) {
+      this.keys[0] = lastKey;
+      this.vals[0] = lastVal;
+      let i = 0;
+      const n = this.keys.length;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let smallest = i;
+        if (l < n && (this.keys[l] as number) < (this.keys[smallest] as number)) smallest = l;
+        if (r < n && (this.keys[r] as number) < (this.keys[smallest] as number)) smallest = r;
+        if (smallest === i) break;
+        this.swap(i, smallest);
+        i = smallest;
+      }
+    }
+    return top;
+  }
+
+  private swap(i: number, j: number): void {
+    const k = this.keys[i] as number;
+    this.keys[i] = this.keys[j] as number;
+    this.keys[j] = k;
+    const v = this.vals[i] as string;
+    this.vals[i] = this.vals[j] as string;
+    this.vals[j] = v;
+  }
+}
+
+/* -------------------------------------------------------
+ * RECONSTRUCT / A*
+ * ----------------------------------------------------- */
+
+interface CameFromStep {
+  prev: string;
+  edge: RoadEdge;
+}
 
 function reconstruct(
   graph: Graph,
-  cameFrom: Map<
-    string,
-    {
-      prev: string;
-      edge: RoadEdge;
-    }
-  >,
+  cameFrom: Map<string, CameFromStep>,
   goal: string,
   start: string,
-) {
+): { nodes: MapNode[]; segments: RouteSegment[] } | null {
   const nodes: MapNode[] = [];
   const segments: RouteSegment[] = [];
-
   let current = goal;
-
   const guard = new Set<string>();
 
   while (current !== start) {
     const step = cameFrom.get(current);
-
-    if (!step || guard.has(current)) {
-      return null;
-    }
-
+    if (!step || guard.has(current)) return null;
     guard.add(current);
-
     const to = graph.nodes.get(current);
     const from = graph.nodes.get(step.prev);
-
-    if (!to || !from) {
-      return null;
-    }
-
+    if (!to || !from) return null;
     nodes.unshift(to);
-
-    segments.unshift({
-      edge: step.edge,
-      from,
-      to,
-    });
-
+    segments.unshift({ edge: step.edge, from, to });
     current = step.prev;
   }
-
   const startNode = graph.nodes.get(start);
-
-  if (!startNode) {
-    return null;
-  }
-
+  if (!startNode) return null;
   nodes.unshift(startNode);
-
-  return {
-    nodes,
-    segments,
-  };
+  return { nodes, segments };
 }
-
-/* -------------------------------------------------------
- * A*
- * ----------------------------------------------------- */
 
 function astar(
   graph: Graph,
   startId: string,
   goalId: string,
-  options: {
-    allowDanger: boolean;
-    penalty: Map<string, number>;
-  },
-) {
+  options: CostOptions,
+): { nodes: MapNode[]; segments: RouteSegment[] } | null {
   const start = graph.nodes.get(startId);
   const goal = graph.nodes.get(goalId);
+  if (!start || !goal) return null;
+  if (startId === goalId) return { nodes: [start], segments: [] };
 
-  if (!start || !goal) {
-    return null;
-  }
-
-  const gScore = new Map<string, number>();
-
-  gScore.set(startId, 0);
-
-  const cameFrom = new Map<
-    string,
-    {
-      prev: string;
-      edge: RoadEdge;
-    }
-  >();
-
-  const open: {
-    id: string;
-    f: number;
-  }[] = [
-    {
-      id: startId,
-      f: 0,
-    },
-  ];
-
+  const gScore = new Map<string, number>([[startId, 0]]);
+  const cameFrom = new Map<string, CameFromStep>();
+  const open = new MinHeap();
   const closed = new Set<string>();
 
-  const heuristic = (id: string) => {
+  // 0.4 is below the smallest possible per-metre cost factor, keeping the
+  // Euclidean heuristic admissible for all three strategies.
+  const heuristic = (id: string): number => {
     const node = graph.nodes.get(id);
-
-    if (!node) {
-      return Infinity;
-    }
-
-    /*
-     * Keep heuristic below actual cost multiplier
-     * so A* remains useful for this weighted graph.
-     */
-    return distanceM(node.lat, node.lng, goal.lat, goal.lng) * 0.45;
+    if (!node) return Infinity;
+    return haversineM(node.lat, node.lng, goal.lat, goal.lng) * 0.4;
   };
 
-  while (open.length > 0) {
-    open.sort((a, b) => a.f - b.f);
+  open.push(heuristic(startId), startId);
 
-    const current = open.shift();
+  while (open.size > 0) {
+    const currentId = open.pop();
+    if (currentId == null) break;
+    if (closed.has(currentId)) continue;
+    if (currentId === goalId) return reconstruct(graph, cameFrom, goalId, startId);
+    closed.add(currentId);
 
-    if (!current) {
-      break;
-    }
-
-    if (current.id === goalId) {
-      return reconstruct(graph, cameFrom, goalId, startId);
-    }
-
-    if (closed.has(current.id)) {
-      continue;
-    }
-
-    closed.add(current.id);
-
-    const links = graph.adjacency.get(current.id) ?? [];
-
+    const currentG = gScore.get(currentId) ?? Infinity;
+    const links = graph.adjacency.get(currentId) ?? [];
     for (const link of links) {
-      // Normal searches never use flooded or unsafe roads. They are only
-      // considered by the explicit last-resort search (allowDanger=true).
-      if (!options.allowDanger && (link.edge.flooded || link.edge.unsafe)) {
-        continue;
-      }
-
-      const multiplier = segmentCostMultiplier(link.edge, options);
-
-      /*
-       * Penalise already-used edges so alternative
-       * routes use a different corridor.
-       */
-      const alternativePenalty = options.penalty.get(link.edge.id) ?? 1;
-
-      const cost = link.edge.lengthM * multiplier * alternativePenalty;
-
-      const tentative = (gScore.get(current.id) ?? Infinity) + cost;
-
+      if (closed.has(link.to)) continue;
+      const cost = link.edge.lengthM * segmentCostMultiplier(link.edge, options);
+      if (!Number.isFinite(cost)) continue;
+      const tentative = currentG + cost;
       if (tentative < (gScore.get(link.to) ?? Infinity)) {
         gScore.set(link.to, tentative);
-
-        cameFrom.set(link.to, {
-          prev: current.id,
-          edge: link.edge,
-        });
-
-        open.push({
-          id: link.to,
-          f: tentative + heuristic(link.to),
-        });
+        cameFrom.set(link.to, { prev: currentId, edge: link.edge });
+        open.push(tentative + heuristic(link.to), link.to);
       }
     }
   }
@@ -335,124 +306,81 @@ function astar(
 
 export function scoreRoute(
   id: string,
-  path: {
-    nodes: MapNode[];
-    segments: RouteSegment[];
-  },
+  path: { nodes: MapNode[]; segments: RouteSegment[] },
+  strategy: RouteStrategy = "safest",
 ): Route {
   let distance = 0;
-
   let red = 0;
   let yellow = 0;
   let green = 0;
-
+  let grey = 0;
   let dangerousSections = 0;
-
   let minElevation = Infinity;
 
   const flooded = new Set<string>();
   const unsafeBridges = new Set<string>();
-
   let evacuation = false;
 
   for (const segment of path.segments) {
     const edge = segment.edge;
-
     distance += edge.lengthM;
+    if (edge.risk === "red") red += edge.lengthM;
+    else if (edge.risk === "yellow") yellow += edge.lengthM;
+    else if (edge.risk === "green") green += edge.lengthM;
+    else if (edge.risk === "grey") grey += edge.lengthM;
 
-    if (edge.risk === "red") {
-      red += edge.lengthM;
-    }
-
-    if (edge.risk === "yellow") {
-      yellow += edge.lengthM;
-    }
-
-    if (edge.risk === "green") {
-      green += edge.lengthM;
-    }
-
-    if (edge.flooded) {
-      flooded.add(edge.name);
-    }
-
-    if (edge.unsafe) {
-      unsafeBridges.add(edge.name);
-    }
-
-    if (edge.kind === "evacuation") {
-      evacuation = true;
-    }
-
-    if (edge.risk === "red" || edge.flooded || edge.unsafe) {
-      dangerousSections += 1;
-    }
-
+    if (edge.flooded) flooded.add(edge.name);
+    if (edge.unsafe) unsafeBridges.add(edge.name);
+    if (edge.kind === "evacuation") evacuation = true;
+    if (edge.risk === "red" || edge.flooded || edge.unsafe) dangerousSections += 1;
     minElevation = Math.min(minElevation, edge.elevation);
   }
 
   const total = Math.max(distance, 1);
 
-  /*
-   * Safety-first score.
-   */
+  // Safety-first score: composition-based, independent of walking direction.
   let score = 100;
-
   score -= (red / total) * 75;
-
-  score -= (yellow / total) * 22;
-
+  score -= (yellow / total) * 24;
+  score -= (grey / total) * 5;
   score += (green / total) * 8;
-
-  score -= flooded.size * 10;
-
-  score -= unsafeBridges.size * 10;
-
-  if (evacuation) {
-    score += 5;
-  }
-
-  if (Number.isFinite(minElevation) && minElevation < 6) {
-    score -= 6;
-  }
+  score -= flooded.size * 12;
+  score -= unsafeBridges.size * 12;
+  if (evacuation) score += 5;
+  if (Number.isFinite(minElevation) && minElevation < 3) score -= 6;
+  else if (Number.isFinite(minElevation) && minElevation < 6) score -= 3;
 
   score = Math.max(1, Math.min(100, Math.round(score)));
-
   const level: SafetyLevel = score >= 78 ? "safe" : score >= 50 ? "caution" : "dangerous";
 
   return {
     id,
+    strategy,
+    label: STRATEGY_LABEL[strategy],
     nodes: path.nodes,
     segments: path.segments,
-
     distanceM: Math.round(distance),
-
     walkMinutes: Math.max(1, Math.round(distance / 75)),
-
     safetyScore: score,
     level,
-
     dangerousSections,
-
     redMeters: Math.round(red),
-
     yellowMeters: Math.round(yellow),
-
     greenMeters: Math.round(green),
-
     floodedRoads: [...flooded],
-
     unsafeBridges: [...unsafeBridges],
-
     usesEvacuationRoute: evacuation,
-
     minElevation: Number.isFinite(minElevation) ? Math.round(minElevation) : 0,
   };
 }
 
 /* -------------------------------------------------------
- * MULTI-ROUTE SEARCH
+ * MULTI-STRATEGY SEARCH
  * ----------------------------------------------------- */
+
+function pathSignature(path: { segments: RouteSegment[] }): string {
+  return path.segments.map((segment) => segment.edge.id).join("|");
+}
 
 export function findSafeRoutes(
   graph: Graph,
@@ -463,68 +391,30 @@ export function findSafeRoutes(
   routes: Route[];
   compromised: boolean;
 } {
-  /*
-   * First attempt:
-   * completely avoid flooded / unsafe roads.
-   */
-  const findCandidates = (allowDanger: boolean) => {
+  const limit = Math.max(1, Math.min(3, Math.floor(count)));
+
+  const collect = (allowDanger: boolean): Route[] => {
     const routes: Route[] = [];
-
-    const penalty = new Map<string, number>();
-
     const seen = new Set<string>();
-
-    for (let i = 0; i < count; i++) {
-      const path = astar(graph, startId, goalId, {
-        allowDanger,
-        penalty,
-      });
-
-      if (!path) {
-        break;
-      }
-
-      const key = path.segments.map((segment) => segment.edge.id).join("|");
-
-      if (!seen.has(key)) {
-        seen.add(key);
-
-        routes.push(scoreRoute(`route-${i + 1}`, path));
-      }
-
-      /*
-       * Make this corridor more expensive
-       * for the next candidate.
-       */
-      for (const segment of path.segments) {
-        const edgeId = segment.edge.id;
-
-        const oldPenalty = penalty.get(edgeId) ?? 1;
-
-        penalty.set(edgeId, oldPenalty * 3);
-      }
+    for (const strategy of STRATEGY_ORDER) {
+      if (routes.length >= limit) break;
+      const path = astar(graph, startId, goalId, { allowDanger, strategy });
+      if (!path) continue;
+      const signature = pathSignature(path);
+      if (seen.has(signature)) continue;
+      seen.add(signature);
+      routes.push(scoreRoute(`route-${strategy}`, path, strategy));
     }
-
-    routes.sort((a, b) => b.safetyScore - a.safetyScore || a.distanceM - b.distanceM);
-
     return routes;
   };
 
-  const cleanRoutes = findCandidates(false);
-
+  const cleanRoutes = collect(false);
   if (cleanRoutes.length > 0) {
-    return {
-      routes: cleanRoutes,
-      compromised: false,
-    };
+    return { routes: cleanRoutes, compromised: false };
   }
 
-  /*
-   * No completely safe route exists.
-   * Last-resort routes are allowed.
-   */
-  const emergencyRoutes = findCandidates(true);
-
+  // No clean route: last-resort routes may cross verified flooded/unsafe roads.
+  const emergencyRoutes = collect(true);
   return {
     routes: emergencyRoutes,
     compromised: emergencyRoutes.length > 0,
@@ -535,24 +425,17 @@ export function findSafeRoutes(
  * NEAREST NODE
  * ----------------------------------------------------- */
 
-export function nearestGraphNode(nodes: MapNode[], lat: number, lng: number) {
-  if (!nodes.length) {
-    throw new Error("Graph contains no nodes");
-  }
-
-  let best = nodes[0];
+export function nearestGraphNode(nodes: MapNode[], lat: number, lng: number): MapNode {
+  if (!nodes.length) throw new Error("Graph contains no nodes");
+  let best = nodes[0] as MapNode;
   let bestDistance = Infinity;
-
   for (const node of nodes) {
-    const distance = distanceM(lat, lng, node.lat, node.lng);
-
-    if (distance < bestDistance) {
-      bestDistance = distance;
-
+    const d = haversineM(lat, lng, node.lat, node.lng);
+    if (d < bestDistance) {
+      bestDistance = d;
       best = node;
     }
   }
-
   return best;
 }
 
@@ -560,30 +443,21 @@ export function nearestGraphNode(nodes: MapNode[], lat: number, lng: number) {
  * ROUTE HAZARDS
  * ----------------------------------------------------- */
 
-export function routeHazardWarnings(route: Route, zones: Zone[]) {
-  const hits = new Map<
-    string,
-    {
-      zone: string;
-      reason: string;
-    }
-  >();
-
+/**
+ * Lists modeled red-exposure zones the selected route passes through, using
+ * each edge's precomputed worst modeled risk and zone id. These are modeled
+ * warnings, not official hazard confirmations.
+ */
+export function routeHazardWarnings(route: Route, zones: Zone[]): { zone: string; reason: string }[] {
+  const hits = new Map<string, { zone: string; reason: string }>();
+  const zoneById = new Map(zones.map((zone) => [zone.id, zone]));
   for (const segment of route.segments) {
-    const midLat = (segment.from.lat + segment.to.lat) / 2;
-
-    const midLng = (segment.from.lng + segment.to.lng) / 2;
-
-    const result = riskAt(midLat, midLng, zones);
-
-    if (result.risk === "red" && result.zone) {
-      hits.set(result.zone.id, {
-        zone: result.zone.name,
-        reason: result.zone.reason,
-      });
-    }
+    const edge = segment.edge;
+    if (edge.risk !== "red") continue;
+    const zone = zoneById.get(edge.zoneId);
+    if (!zone) continue;
+    if (!hits.has(zone.id)) hits.set(zone.id, { zone: zone.name, reason: zone.reason });
   }
-
   return [...hits.values()];
 }
 
@@ -592,8 +466,9 @@ export function routeHazardWarnings(route: Route, zones: Zone[]) {
  * ----------------------------------------------------- */
 
 export const RISK_LABEL: Record<Risk, string> = {
-  red: "High risk",
-  yellow: "Moderate risk",
-  green: "Safer / elevated",
+  red: "High modeled flood exposure",
+  yellow: "Moderate modeled flood exposure",
+  green: "Relatively lower modeled exposure",
+  grey: "Insufficient data (outside study area)",
   none: "No data",
 };

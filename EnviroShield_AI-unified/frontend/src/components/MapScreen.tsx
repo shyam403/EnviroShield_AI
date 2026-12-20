@@ -21,14 +21,17 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import MapCanvas, {
+  DEFAULT_MAP_LAYERS,
   type HazardLayers,
   type MapCanvasHandle,
-  type MapStyle,
+  type MapLayers,
+  type MapViewMode,
 } from "@/components/MapCanvas";
 import StreetMap from "@/components/StreetMap";
 import {
   BASE_ZONES,
   CITY,
+  CITY_NAME,
   distanceM,
   isInsideOfflineMap,
   riskAt,
@@ -152,9 +155,15 @@ export default function MapScreen({
   const { t } = useI18n();
   const [mapRef, setMapRef] = useState<MapCanvasHandle | null>(null);
   const [layers, setLayers] = useState<HazardLayers>(DEFAULT_LAYERS);
+  const [extraLayers, setExtraLayers] = useState<Pick<MapLayers, "buildings" | "terrain" | "water" | "roads">>({
+    buildings: DEFAULT_MAP_LAYERS.buildings,
+    terrain: DEFAULT_MAP_LAYERS.terrain,
+    water: DEFAULT_MAP_LAYERS.water,
+    roads: DEFAULT_MAP_LAYERS.roads,
+  });
   const [layersOpen, setLayersOpen] = useState(false);
-  const [mapStyle, setMapStyle] = useState<MapStyle>("standard");
-  // Offline SVG map is the default so the app keeps working without internet.
+  const [viewMode, setViewMode] = useState<MapViewMode>("2d");
+  // MapLibre 2D/3D canvas is the default so the app keeps working without internet.
   const [mapMode, setMapMode] = useState<"offline" | "street">("offline");
   const [manualPin, setManualPin] = useState<{ lat: number; lng: number } | null>(null);
   const [pickMode, setPickMode] = useState(false);
@@ -222,9 +231,25 @@ export default function MapScreen({
   );
 
   const routeResult = useMemo(() => {
-    if (!originNode || !destination?.nodeId) return null;
-    return findSafeRoutes(graph, originNode.id, destination.nodeId, 3);
+    if (!originNode || !destination) return null;
+    const goalNodeId =
+      destination.nodeId ?? nearestGraphNode(CITY.nodes, destination.lat, destination.lng).id;
+    return findSafeRoutes(graph, originNode.id, goalNodeId, 3);
   }, [graph, originNode, destination]);
+
+  const effectiveMapLayers: MapLayers = useMemo(
+    () => ({
+      ...DEFAULT_MAP_LAYERS,
+      ...extraLayers,
+      zoneBoundaries: layers.flood,
+      zoneColors: layers.flood,
+      safeLocations: layers.shelters,
+      evacuationCentres: layers.shelters,
+      floodedRoads: layers.closures,
+      gpsLocation: true,
+    }),
+    [extraLayers, layers],
+  );
 
   const routes = routeResult?.routes ?? [];
   const activeRoute = routes[Math.min(routeIndex, Math.max(routes.length - 1, 0))] ?? null;
@@ -311,7 +336,7 @@ export default function MapScreen({
     setRouteIndex(0);
     setTab("route");
     setSheetOpen(true);
-    mapRef?.focus(place.lat, place.lng, 2.6);
+    mapRef?.focus(place.lat, place.lng, 15);
   };
 
   const selectPlace = (place: Place) => {
@@ -442,28 +467,33 @@ export default function MapScreen({
           <MapCanvas
             zones={zones}
             edges={edges}
-            nodeById={CITY.nodeById}
-            buildings={CITY.buildings}
             places={places}
-            closures={closures}
-            layers={layers}
-            mapStyle={mapStyle}
+            buildings={CITY.buildings}
+            layers={effectiveMapLayers}
+            viewMode={viewMode}
+            online={online}
             route={activeRoute}
             alternatives={routes.filter((r) => r.id !== activeRoute?.id)}
+            destinationPlaceId={destination?.id ?? null}
             user={isInsideOfflineMap(navigationOrigin) ? navigationOrigin : null}
             userStale={!livePosition && Boolean(navigationOrigin)}
             manualPin={manualPin}
             pickMode={pickMode}
             selectedPlaceId={selectionPlace?.id ?? null}
             selectedZoneId={selection?.type === "zone" ? selection.zone.id : null}
-            selectedClosureId={selection?.type === "closure" ? selection.closure.id : null}
-            sensors={sensorMarkers}
+            selectedRoadId={null}
+            sensors={layers.sensors ? sensorMarkers : []}
             selectedSensorId={selection?.type === "device" ? selection.deviceId : null}
-            lowMotion={false}
             onPickPoint={handlePick}
-            onSelectPlace={selectPlace}
-            onSelectZone={selectZone}
-            onSelectClosure={selectClosure}
+            onSelectPlace={(placeId) => {
+              const found = places.find((item) => item.id === placeId);
+              if (found) selectPlace(found);
+            }}
+            onSelectZone={(zoneId) => {
+              const found = zones.find((item) => item.id === zoneId);
+              if (found) selectZone(found);
+            }}
+            onSelectRoad={() => undefined}
             onSelectSensor={selectSensor}
             handleRef={setMapRef}
           />
@@ -483,7 +513,7 @@ export default function MapScreen({
                 </span>
               </div>
               <h1 className="mt-0.5 truncate font-display text-base font-black leading-tight text-foreground">
-                {t("map.cityName")}
+                {CITY_NAME}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {originRisk?.zone ? (
@@ -535,7 +565,7 @@ export default function MapScreen({
                 type="button"
                 onClick={() => {
                   if (navigationOrigin)
-                    mapRef?.focus(navigationOrigin.lat, navigationOrigin.lng, 3.4);
+                    mapRef?.focus(navigationOrigin.lat, navigationOrigin.lng, 15.5);
                 }}
                 disabled={!navigationOrigin}
                 aria-label={t("map.recentre")}
@@ -581,7 +611,23 @@ export default function MapScreen({
                 <span className="truncate">{t("map.streetMap")}</span>
               </button>
             </div>
-            {mapMode === "street" && (
+            {mapMode === "offline" && (
+            <button
+              type="button"
+              onClick={() => setViewMode((v) => (v === "2d" ? "3d" : "2d"))}
+              aria-pressed={viewMode === "3d"}
+              aria-label={`Switch to ${viewMode === "2d" ? "3D" : "2D"} view`}
+              title={`Switch to ${viewMode === "2d" ? "3D" : "2D"} view`}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl border text-[11px] font-black uppercase shadow-lg backdrop-blur transition-colors ${
+                viewMode === "3d"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card/92 text-foreground hover:bg-card"
+              }`}
+            >
+              {viewMode}
+            </button>
+          )}
+          {mapMode === "street" && (
               <span className="rounded-lg border border-border bg-card/92 px-2 py-1 text-[9px] font-semibold text-muted-foreground shadow-lg backdrop-blur">
                 {t("map.tilesNeedInternet")}
               </span>
@@ -708,23 +754,47 @@ export default function MapScreen({
               </div>
 
               {mapMode === "offline" && (
-                <div className="mt-2 flex items-center gap-1.5">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    {t("map.style")}
+                    View
                   </span>
-                  {(["standard", "minimal"] as const).map((style) => (
+                  {(["2d", "3d"] as const).map((mode) => (
                     <button
-                      key={style}
+                      key={mode}
                       type="button"
-                      aria-pressed={mapStyle === style}
-                      onClick={() => setMapStyle(style)}
-                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold capitalize ${
-                        mapStyle === style
+                      aria-pressed={viewMode === mode}
+                      onClick={() => setViewMode(mode)}
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        viewMode === mode
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-border text-muted-foreground"
                       }`}
                     >
-                      {style === "standard" ? t("map.style.standard") : t("map.style.minimal")}
+                      {mode}
+                    </button>
+                  ))}
+                  {(
+                    [
+                      ["terrain", "Terrain DEM"],
+                      ["buildings", "Buildings"],
+                      ["water", "Water"],
+                      ["roads", "Roads"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={extraLayers[key]}
+                      onClick={() =>
+                        setExtraLayers((cur) => ({ ...cur, [key]: !cur[key] }))
+                      }
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${
+                        extraLayers[key]
+                          ? "border-border bg-secondary/70 text-foreground"
+                          : "border-border/70 text-muted-foreground opacity-60"
+                      }`}
+                    >
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -740,6 +810,22 @@ export default function MapScreen({
 
         {/* Right-hand map controls */}
         <div className="absolute bottom-3 right-2.5 z-20 flex flex-col gap-1.5">
+          {mapMode === "offline" && (
+            <button
+              type="button"
+              onClick={() => setViewMode((v) => (v === "2d" ? "3d" : "2d"))}
+              aria-pressed={viewMode === "3d"}
+              aria-label={`Switch to ${viewMode === "2d" ? "3D" : "2D"} view`}
+              title={`Switch to ${viewMode === "2d" ? "3D" : "2D"} view`}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl border text-[11px] font-black uppercase shadow-lg backdrop-blur transition-colors ${
+                viewMode === "3d"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card/92 text-foreground hover:bg-card"
+              }`}
+            >
+              {viewMode}
+            </button>
+          )}
           {mapMode === "street" && (
             <button
               type="button"
@@ -971,7 +1057,7 @@ export default function MapScreen({
                           <button
                             type="button"
                             onClick={() =>
-                              mapRef?.focus(selection.place.lat, selection.place.lng, 3.6)
+                              mapRef?.focus(selection.place.lat, selection.place.lng, 15.5)
                             }
                             className="rounded-xl border border-border px-3 py-2.5 text-xs font-bold text-foreground"
                           >
@@ -1130,7 +1216,7 @@ export default function MapScreen({
                               mapRef?.focus(
                                 selectedDevice.latitude as number,
                                 selectedDevice.longitude as number,
-                                4,
+                                15.5,
                               )
                             }
                             className="w-full rounded-xl border border-border py-2 text-[11px] font-bold text-foreground"
@@ -1415,7 +1501,7 @@ export default function MapScreen({
                         <div className="flex gap-1.5">
                           <button
                             type="button"
-                            onClick={() => mapRef?.focus(destination.lat, destination.lng, 2.8)}
+                            onClick={() => mapRef?.focus(destination.lat, destination.lng, 15)}
                             className="flex-1 rounded-xl border border-border py-2 text-[11px] font-bold text-foreground"
                           >
                             {t("map.centreOnDestination")}
@@ -1555,7 +1641,7 @@ export default function MapScreen({
                                 mapRef?.focus(
                                   device.latitude as number,
                                   device.longitude as number,
-                                  4,
+                                  15.5,
                                 );
                                 selectSensor(device.device_id);
                               }}

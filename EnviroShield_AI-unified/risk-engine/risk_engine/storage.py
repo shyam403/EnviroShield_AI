@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -15,13 +16,25 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DB_PATH = ROOT / "data" / "risk_engine.db"
+DEFAULT_DB_PATH = ROOT / "data" / "risk_engine.db"
+DB_PATH = DEFAULT_DB_PATH
 _LOCK = threading.Lock()
 
 
+def _db_path() -> Path:
+    override = os.environ.get("RISK_ENGINE_DB_PATH", "").strip()
+    if not override:
+        return Path(DB_PATH)
+    candidate = Path(override).expanduser()
+    if not candidate.is_absolute():
+        raise ValueError("RISK_ENGINE_DB_PATH must be an absolute path")
+    return candidate
+
+
 def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DB_PATH, timeout=10)
+    db_path = _db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA journal_mode=WAL")
     return connection

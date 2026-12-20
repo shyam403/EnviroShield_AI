@@ -8,7 +8,7 @@
   "training_rows": 2136,
   "positive_days": 20,
   "buffer_days_excluded": 56,
-  "alert_threshold": 0.5,
+  "alert_threshold": 0.15,
   "risk_thresholds": {
     "low_below": 0.5,
     "moderate_from": 0.5,
@@ -160,12 +160,29 @@
     "end_date": "2024-12-31"
   },
   "validation": {
-    "loeo_hit_rate": 0.8,
-    "loeo_false_positive_rate": 0.0296,
+    "loeo_hit_rate": 0.95,
+    "loeo_false_positive_rate": 0.0455,
     "loeo_events_detected": "4/4",
-    "chronological_hit_rate": 0.25,
-    "chronological_false_positive_rate": 0.0407,
-    "chronological_roc_auc": 0.9541
+    "chronological_hit_rate": 1.0,
+    "chronological_false_positive_rate": 0.0505,
+    "chronological_roc_auc": 0.9541,
+    "chronological_confidence_interval": {
+      "confidence": 0.95,
+      "lower": 0.3976,
+      "upper": 1.0,
+      "note": "Exact Clopper-Pearson interval on hit rate = tp / (tp + fn)."
+    },
+    "artifact_note": "The chronological metric is produced by a model trained only on 2019-2022 data. The final deployed artifact is retrained on all available 2019-2024 labeled data after evaluation, using the same threshold selected from 2019-2022 LOEO only."
+  },
+  "threshold_selection": {
+    "selected_threshold": 0.15,
+    "train_hit_rate": 0.9375,
+    "train_fpr": 0.0356,
+    "train_tp": 15,
+    "train_fn": 1,
+    "train_fp": 37,
+    "train_tn": 1001,
+    "method": "LOEO cross-validation on 2019-2022 labeled days; maximise hit rate subject to FPR <= 0.05; tie-break by lowest threshold for sensitivity."
   },
   "sources": [
     {

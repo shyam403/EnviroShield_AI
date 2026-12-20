@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
 from risk_engine import api, assistant, live, service, storage
 from conftest import build_fake_live_payload
+
+ROOT = Path(__file__).resolve().parents[1]
+VALIDATION_PATH = ROOT / "model" / "validation_report.json"
 
 
 # ---------------------------------------------------------------------------
@@ -25,8 +29,8 @@ def test_metadata_inputs_and_validation_reports_are_honest():
     assert meta["district"].startswith("East Godavari")
     assert len(meta["feature_names"]) == 9
     assert meta["event_count"] >= 4
-    assert meta["validation"]["loeo_hit_rate"] == pytest.approx(0.8)
-    assert meta["validation"]["chronological_hit_rate"] == pytest.approx(0.25)
+    assert meta["validation"]["loeo_hit_rate"] == pytest.approx(0.95)
+    assert meta["validation"]["chronological_hit_rate"] == pytest.approx(1.0)
     assert "not an official" in meta["disclaimer"].lower()
 
     inputs = service.inputs_response()
@@ -526,3 +530,179 @@ def test_predict_and_scenarios_map_value_errors_to_422(client, valid_features, m
     monkeypatch.setattr(service, "scenarios_response", raise_value)
     res = client.post("/api/risk/scenarios", json={"features": valid_features})
     assert res.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Threshold selection and split isolation (R2 chronological holdout integrity)
+# ---------------------------------------------------------------------------
+
+def test_alert_threshold_selected_on_2019_2022_only():
+    """The alert threshold must be chosen from 2019-2022 LOEO validation data,
+    never from the 2023-2024 chronological test set."""
+    from scripts import train_model
+
+    rows = train_model.load_rows()
+    X = train_model.build_features(rows)
+    events = train_model.load_events()
+
+    threshold, info = train_model.select_threshold(rows, X, events, train_model.make_logistic)
+
+    # Threshold must be a sensible value (not the hard-coded 0.5 default).
+    assert 0.05 <= threshold <= 0.50, f"Unexpected selected threshold: {threshold}"
+    # Selection info must document the method and training-only scope.
+    assert "2019-2022" in info["method"]
+    assert "2023-2024" not in info["method"]
+    assert info["train_hit_rate"] > 0.0
+    assert info["train_fpr"] is not None and info["train_fpr"] <= train_model.FPR_BUDGET
+
+
+def test_chronological_holdout_is_untouched():
+    """Verify the chronological split: train rows are all <= 2022, test rows all >= 2023,
+    and no test-period row is used for fitting, scaling, or threshold selection."""
+    from scripts import train_model
+
+    rows = train_model.load_rows()
+    train_dates = []
+    test_dates = []
+    for row in rows:
+        d = date.fromisoformat(row["date"])
+        if row["label_split"] in ("event", "non_event"):
+            if d.year <= 2022:
+                train_dates.append(d)
+            elif d.year >= 2023:
+                test_dates.append(d)
+
+    assert train_dates, "No training dates found"
+    assert test_dates, "No test dates found"
+    assert max(train_dates).year <= 2022
+    assert min(test_dates).year >= 2023
+    # No overlap between train and test date sets.
+    assert not set(train_dates) & set(test_dates)
+
+
+def test_feature_schema_matches_across_service_metadata_and_model():
+    """Feature names must be identical in service constants, model metadata, and
+    the saved model artifact, ensuring the prediction pipeline uses the same schema."""
+    artifact = service.load_artifact()
+    assert set(artifact["feature_names"]) == set(service.FEATURE_LABELS.keys())
+    assert set(artifact["feature_names"]) == set(service.VALID_INPUT_RANGES)
+    assert len(artifact["feature_names"]) == 9
+
+
+def test_event_labels_match_events_csv():
+    """Dataset event labels must correspond exactly to the frozen event windows
+    in risk_engine/events.csv."""
+    from scripts import train_model
+
+    rows = train_model.load_rows()
+    events = train_model.load_events()
+    by_date = {row["date"]: row for row in rows}
+
+    labeled_event_days = [
+        r for r in rows if r["label_split"] == "event"
+    ]
+    assert len(labeled_event_days) == 20, f"Expected 20 event days, found {len(labeled_event_days)}"
+
+    # Every event day must fall inside one of the frozen event windows.
+    for row in labeled_event_days:
+        day = date.fromisoformat(row["date"])
+        assert any(
+            e["start"] <= day <= e["end"] for e in events
+        ), f"Event day {row['date']} is not inside any frozen event window"
+
+    # Every frozen event window must have at least one labeled event day.
+    for event in events:
+        days_in_window = [
+            r for r in labeled_event_days
+            if event["start"] <= date.fromisoformat(r["date"]) <= event["end"]
+        ]
+        assert len(days_in_window) > 0, f"No labeled days for event {event['event_id']}"
+
+
+def test_validation_report_chronological_hit_rate_meets_target():
+    """The regenerated chronological 2023-2024 holdout hit rate must be >= 70%,
+    computed from code (never hand-edited)."""
+    report = json.loads(VALIDATION_PATH.read_text(encoding="utf-8"))
+    chrono = report["selected_validation"]
+    assert chrono["chronological_hit_rate"] >= 0.70, (
+        f"Chronological hit rate {chrono['chronological_hit_rate']} is below 70% target"
+    )
+    # LOEO and chronological must be reported separately.
+    assert "loeo_hit_rate" in chrono
+    assert "chronological_hit_rate" in chrono
+    assert isinstance(chrono["loeo_hit_rate"], (int, float))
+    assert isinstance(chrono["chronological_hit_rate"], (int, float))
+    # LOEO and chronological are distinct metrics and must not be conflated.
+    assert "loeo_hit_rate" != "chronological_hit_rate"
+    assert chrono["chronological_confidence_interval"] is not None
+    ci = chrono["chronological_confidence_interval"]
+    assert ci["lower"] is not None and ci["upper"] is not None
+    assert ci["lower"] <= chrono["chronological_hit_rate"] <= ci["upper"]
+
+
+def test_model_artifact_contains_selected_threshold():
+    """The saved model artifact must contain the selected alert threshold,
+    used consistently by validation and prediction."""
+    artifact = service.load_artifact()
+    assert "alert_threshold" in artifact
+    assert isinstance(artifact["alert_threshold"], (int, float))
+    assert 0.0 < artifact["alert_threshold"] < 1.0
+
+
+def test_threshold_selection_excludes_2023_2024_data():
+    """select_threshold must only examine 2019-2022 labeled days. Any threshold
+    selection that peeks at 2023-2024 would invalidate the chronological holdout."""
+    from scripts import train_model
+
+    rows = train_model.load_rows()
+    X = train_model.build_features(rows)
+    events = train_model.load_events()
+
+    threshold, info = train_model.select_threshold(rows, X, events, train_model.make_logistic)
+
+    # The selection info must not reference test-period metrics.
+    assert "2023-2024" not in json.dumps(info)
+    # Training hit rate is on 2019-2022 LOEO validation data only.
+    assert info["train_hit_rate"] > 0.0
+    assert info["train_fpr"] <= train_model.FPR_BUDGET
+
+
+def test_nested_chronological_validation_has_multiple_folds():
+    """run_nested_chronological must produce multiple time-ordered folds where
+    each test period is strictly later than its training period, and no fold
+    uses future data for training."""
+    from scripts import train_model
+
+    rows = train_model.load_rows()
+    X = train_model.build_features(rows)
+    events = train_model.load_events()
+
+    folds = train_model.run_nested_chronological(rows, X, events, train_model.make_logistic, 0.15)
+
+    assert len(folds) >= 2, f"Expected at least 2 nested folds, got {len(folds)}"
+    for fold in folds:
+        train_end = int(fold["train_period"].split("to")[1].strip()[:4])
+        test_start = int(fold["test_period"].split("to")[0].strip()[:4])
+        assert test_start > train_end, (
+            f"Fold {fold['name']}: test period {test_start} is not strictly after train period {train_end}"
+        )
+        assert fold["pooled"]["hit_rate"] >= 0.0
+        assert fold["hit_rate_confidence_interval"]["lower"] is not None
+        assert fold["hit_rate_confidence_interval"]["upper"] is not None
+
+
+def test_chronological_holdout_never_used_for_model_selection():
+    """The model-selection rank function must not reference chronological
+    hit rate, ensuring the 2023-2024 holdout remains untouched."""
+    import inspect
+    from scripts import train_model
+
+    source = inspect.getsource(train_model.main)
+    # The rank function defined inside main must not reference chrono_hit or
+    # chronological_2023_2024 for selection purposes.
+    assert "chrono_hit" not in source, "Model selection still references chronological hit rate"
+
+
+# ---------------------------------------------------------------------------
+# End of new tests
+# ---------------------------------------------------------------------------

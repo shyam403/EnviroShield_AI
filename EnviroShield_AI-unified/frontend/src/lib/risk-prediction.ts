@@ -533,8 +533,33 @@ export const RISK_API_FALLBACK = "http://127.0.0.1:8010";
 
 export function riskApiBaseUrl(): string {
   const configured = import.meta.env["VITE_RISK_API_URL"] as string | undefined;
+  const isProduction = import.meta.env.PROD === true;
   const base = configured && configured.trim().length > 0 ? configured.trim() : RISK_API_FALLBACK;
-  return base.replace(/\/+$/, "");
+  const trimmed = base.replace(/\/+$/, "");
+  const lower = trimmed.toLowerCase();
+
+  if (isProduction) {
+    if (!configured || configured.trim().length === 0) {
+      throw new Error(
+        "VITE_RISK_API_URL is not set. Configure a public Risk Engine URL for production builds.",
+      );
+    }
+    if (lower.includes("localhost") || lower.includes("127.0.0.1")) {
+      throw new Error(
+        "VITE_RISK_API_URL must not point to localhost or 127.0.0.1 in production. A real device cannot reach the development machine's loopback address.",
+      );
+    }
+    if (!lower.startsWith("https://")) {
+      throw new Error(
+        "VITE_RISK_API_URL must use HTTPS in production.",
+      );
+    }
+  } else if (lower.includes("localhost") || lower.includes("127.0.0.1")) {
+    console.warn(
+      `[risk-prediction] VITE_RISK_API_URL points to localhost/127.0.0.1 (${trimmed}); this works only for local development, not on a real device.`,
+    );
+  }
+  return trimmed;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {

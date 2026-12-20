@@ -50,6 +50,7 @@ export default defineConfig({
           // Must match outDir above, otherwise the precache manifest globs an
           // empty directory and is silently emitted empty.
           globDirectory: ".output/public",
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
 
           globPatterns: ["**/*.{js,css,html,png,jpg,svg,ico,webmanifest,woff2}"],
 

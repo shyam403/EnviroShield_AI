@@ -2,9 +2,57 @@ import { supabase } from "@/integrations/supabase/client";
 import type { AppRole, ProfileDbRole } from "./roles";
 
 const configuredBase = (import.meta.env["VITE_BACKEND_URL"] as string | undefined)?.trim();
+const isProduction = import.meta.env.PROD === true;
 
-/** Local security backend. Configure VITE_BACKEND_URL for another deployment. */
-export const API_BASE_URL = (configuredBase || "http://localhost:3001").replace(/\/+$/, "");
+/**
+ * Backend base URL for the R4 security API.
+ *
+ * VITE_BACKEND_URL MUST be set to an HTTPS public backend URL for production
+ * Android builds. A localhost / 127.0.0.1 default is deliberately NOT provided
+ * here: a real phone cannot reach the development machine's loopback address,
+ * which would otherwise produce blank or zero environmental values in the APK.
+ *
+ * In development (Vite dev server), a localhost fallback is tolerated with a
+ * clear console warning so local iteration works. In production builds, an
+ * invalid or missing URL throws at module load so the bad configuration is
+ * caught before the APK is built.
+ */
+function validateBackendUrl(base: string | undefined): string {
+  if (!base || base.trim().length === 0) {
+    if (isProduction) {
+      throw new Error(
+        "VITE_BACKEND_URL is not set. Configure a public HTTPS backend URL for production builds.",
+      );
+    }
+    console.warn(
+      "[api] VITE_BACKEND_URL is not set; falling back to http://localhost:3001 for local development only. A real device cannot reach this address.",
+    );
+    return "http://localhost:3001";
+  }
+  const trimmed = base.trim().replace(/\/+$/, "");
+  const lower = trimmed.toLowerCase();
+  const isLoopback =
+    lower.includes("localhost") || lower.includes("127.0.0.1");
+  if (isLoopback && isProduction) {
+    throw new Error(
+      "VITE_BACKEND_URL must not point to localhost or 127.0.0.1 in production. A real device cannot reach the development machine's loopback address.",
+    );
+  }
+  if (isLoopback && !isProduction) {
+    console.warn(
+      `[api] VITE_BACKEND_URL points to localhost/127.0.0.1 (${trimmed}); this works only for local development, not on a real device.`,
+    );
+    return trimmed;
+  }
+  if (!lower.startsWith("https://") && isProduction) {
+    throw new Error(
+      "VITE_BACKEND_URL must use HTTPS in production. Cleartext HTTP is not acceptable for a deployed mobile app.",
+    );
+  }
+  return trimmed;
+}
+
+export const API_BASE_URL = validateBackendUrl(configuredBase);
 
 export class ApiError extends Error {
   status: number;

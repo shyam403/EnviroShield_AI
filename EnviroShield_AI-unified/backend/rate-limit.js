@@ -12,7 +12,7 @@ function createLimiter({ windowMs = 60000, max, accountAware = false }) {
     standardHeaders: true,
     legacyHeaders: false,
     // Account-aware when the user is already authenticated, otherwise the
-    // client IP. Forwarded headers are never trusted (trust proxy is false).
+    // client IP. Forwarded headers are used only when TRUST_PROXY_HOPS is set.
     keyGenerator: (req) =>
       accountAware && req.user && req.user.id
         ? `user:${req.user.id}`
